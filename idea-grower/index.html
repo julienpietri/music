@@ -213,6 +213,12 @@ function hands(notes,split){
 function cluster(notes){const ev=[];for(const x of notes){const e=ev[ev.length-1];if(e&&x.on-e.last<0.06&&x.on-e.t<0.1){e.notes.push(x);e.last=x.on}else ev.push({t:x.on,last:x.on,notes:[x]})}
   for(const e of ev){const l=e.notes.some(x=>x.hand==='lh'),r=e.notes.some(x=>x.hand==='rh');e.w=(l?1:0)+(r?0.5:0)}return ev}
 
+/* A low melody can sit where the left hand usually plays. If the top note of a left-hand group is held
+   while the left hand goes on playing between it and the bass, it's the melody. */
+function lowMelody(ev){for(let i=0;i<ev.length;i++){const g=ev[i].notes;if(g.length<2||g.some(x=>x.hand==='rh'))continue;
+    const s=[...g].sort((a,b)=>a.n-b.n),x=s[s.length-1],bass=s[0].n;if(x.n-bass<7)continue;
+    for(let j=i+1;j<ev.length&&ev[j].t<x.off-0.06;j++){const o=ev[j].notes;if(o.some(y=>y.hand==='rh'))break;if(o.every(y=>y.n>bass&&y.n<x.n)){x.hand='rh';break}}}}
+
 /* Steps: follow the smallest regular pulse through the take, letting its speed drift like a person does. */
 function steps(ev){
   const U=[];for(let u=0.11;u<1.35;u*=1.05)U.push(u);
@@ -268,7 +274,8 @@ const METERS=[2,3,4,6,8,12];
 function analyze(raw,fix){
   const notes=raw.map(r=>({n:r[0],v:r[1],on:r[2],off:r[3],end:r[4]})).sort((a,b)=>a.on-b.on||a.n-b.n);
   const hs=hands(notes,fix.split||'auto');notes.forEach((x,i)=>x.hand=hs[i]);
-  const evs=cluster(notes),path=steps(evs),{pos,time}=gridMaps(path);
+  const evs=cluster(notes);if((fix.split||'auto')==='auto'){lowMelody(evs);for(const e of evs)e.w=(e.notes.some(x=>x.hand==='lh')?1:0)+(e.notes.some(x=>x.hand==='rh')?0.5:0)}
+  const path=steps(evs),{pos,time}=gridMaps(path);
   /* notes struck together share one spot; anything within 70 ms of a step belongs on it */
   for(const e of evs){const p=pos(e.t),near=Math.round(p),q=Math.abs(time(near)-e.t)<0.07?near:snap(p);for(const x of e.notes)x.p=p,x.q=q}
   const g0=Math.min(0,...notes.map(x=>Math.floor(x.q)));if(g0<0){for(const p of path)p.g-=g0;for(const x of notes)x.p-=g0,x.q-=g0}
