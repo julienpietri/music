@@ -88,6 +88,8 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
 .k.want.w{box-shadow:inset 0 -34px 0 #c3cbd4}.k.want.b{box-shadow:inset 0 -22px 0 #3a4552}
 .kbwrap{position:sticky;bottom:0;z-index:5;background:var(--bg);padding:8px 0;border-top:1px solid var(--line)}
 .kb{height:112px}
+
+.cnt{font-size:26px!important}.cnt b{display:inline-block;min-width:44px;padding:0 12px;margin-right:8px;border-radius:10px;background:var(--text);color:var(--bg);text-align:center}
 </style>
 </head>
 <body>
@@ -128,7 +130,7 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
 </main>
 </div>
 <section class="kbwrap" aria-label="Keyboard"><div class="wrap" style="overflow-x:auto"><div id="kb" class="kb"></div></div></section>
-<div class="wrap"><footer style="padding-top:14px">Test version 1. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
+<div class="wrap"><footer style="padding-top:14px">Test version 2. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
 <script>
 (()=>{
 'use strict';
@@ -364,32 +366,38 @@ function noteOn(n,v,src,t){audio();t=t==null?ac.currentTime:t;
   if(src!=='midi'){liveV.get(n)?.stop(ac.currentTime);liveV.set(n,voice(n,v,ac.currentTime,null))}
   keyEl(n,'down',true);const r={n,v,t,off:null};active.set(n,r);if(!P||P.mode==='H')return;
   if(P.sent.some(x=>x.n===n&&Math.abs(x.at-t)<.08))return;
-  if(t<P.t1-Math.min(.25,P.T*.12))return;P.notes.push(r);
+  /* both hands: nothing counts until the two first keys land together */
+  if(P.mode==='B'&&!P.on){const x=P.E.bar(0),f=[x.L[0],x.R[0]],o=P.first;if(!f.includes(n))return;if(o&&o.n!==n&&t-o.t<.18){P.on=true;P.t0=P.t1=o.t;P.notes.push(o,r);cnt.L=cnt.R=1;res=null;setBar(0,true);status();dot('L',0,'on');dot('R',0,'on')}else P.first=r;return}
+  if(t<P.t1-Math.min(.25,P.T*.12)){P.early++;return}
+  if(P.mode!=='B'&&P.E.bar(curBar)[P.mode==='L'?'R':'L'].includes(n)){P.other++;return}
+  P.notes.push(r);
   if(P.mode==='B'){const e=P.E,q=P.notes.length-1,per=e.l+e.r;setBar(Math.min(BARS-1,Math.floor(q/per)));if(P.notes.length>=per*BARS&&!P.end)P.end=t+.4}
   hitDot(n)}
 function noteOff(n,src,t){if(!ac)return;t=t==null?ac.currentTime:t;if(src!=='midi'&&liveV.has(n)){liveV.get(n).stop(ac.currentTime);liveV.delete(n)}keyEl(n,'down',false);const r=active.get(n);if(r){r.off=t;active.delete(n)}}
 function pedal(){}
-function start(mode){stop();audio();wait=0;res=null;const E=exo(S.ex),T=60/pg().v,list=[],t0=ac.currentTime+.35,n=mode==='H'?BARS:LEAD;
+function start(mode,keep){stop();audio();wait=0;if(!keep)res=null;const E=exo(S.ex),T=60/pg().v,list=[],t0=ac.currentTime+.35,n=mode==='H'?BARS:mode==='B'?0:LEAD;
   const put=(b,bi,hs)=>{const x=E.bar(bi);for(const h of hs)x[h].forEach((k,i)=>list.push({t:t0+(b+i/x[h].length)*T,n:k,v:(h==='L'?54:64)+(i?0:10),d:T/x[h].length*.88,h,i,b:bi}))};
   for(let b=0;b<n;b++)put(b,mode==='H'?b:0,'LR');
   if(mode==='L'||mode==='R')for(let b=0;b<BARS;b++)put(n+b,b,mode==='L'?'R':'L');
   list.sort((a,b)=>a.t-b.t);
-  P={mode,E,T,t0,t1:t0+n*T,list,i:0,d:outDev(),off:[],voices:[],used:new Set(),sent:[],timers:[],notes:[],end:mode==='H'?t0+BARS*T+.3:mode==='B'?0:t0+(n+BARS)*T+.35,said:''};setBar(0);render()}
+  P={mode,E,T,t0,t1:t0+n*T,list,i:0,d:outDev(),off:[],voices:[],used:new Set(),sent:[],timers:[],notes:[],end:mode==='H'?t0+BARS*T+.3:mode==='B'?0:t0+(n+BARS)*T+.35,said:'',on:false,early:0,other:0};setBar(0);render()}
 function stop(){wait=0;if(!P)return;const p=P;P=null;p.timers.forEach(clearTimeout);for(const n in kels)keyEl(n,'echo',false);if(p.d){const at=performance.now()+140;try{for(const n of p.used)p.d.send([0x80,n,0],at)}catch(e){}}else p.voices.forEach(v=>{try{v.stop(ac.currentTime)}catch(e){}})}
 function tick(){if(!ac)return;const now=ac.currentTime;
-  if(wait&&!P){const s=Math.ceil(wait-now);if(now>=wait){start(S.mode);return}const e=$('cd');if(e)e.textContent=`Next round in ${s}. Space bar to stop.`;return}
+  if(wait&&!P){const s=Math.ceil(wait-now);if(now>=wait){start(S.mode,S.mode==='B');return}const e=$('cd');if(e)e.textContent=S.mode==='B'?'':`Next round in ${s}. The space bar stops it.`;return}
   if(!P)return;const p=P,ahead=now+.12;
   while(p.i<p.list.length&&p.list[p.i].t<ahead){const e=p.list[p.i++],at=Math.max(now,e.t),v=Math.max(1,Math.min(127,Math.round(e.v*S.vol/100)));
     if(p.d){try{sendAt(p.d,[0x90,e.n,v],at);p.off.push({n:e.n,at:at+e.d});p.used.add(e.n)}catch(x){}}else p.voices.push(voice(e.n,v,at,e.d));p.sent.push({n:e.n,at});
     const ms=x=>Math.max(0,(x-ac.currentTime)*1000);p.timers.push(setTimeout(()=>{if(P!==p)return;if(e.i===0)setBar(e.b);keyEl(e.n,'echo',true);dot(e.h,e.i,'app')},ms(at)),setTimeout(()=>keyEl(e.n,'echo',false),ms(at+Math.min(e.d,.5))))}
   for(let i=p.off.length-1;i>=0;i--)if(p.off[i].at<ahead){try{sendAt(p.d,[0x80,p.off[i].n,0],p.off[i].at)}catch(x){}p.off.splice(i,1)}
   while(p.sent.length&&now-p.sent[0].at>1)p.sent.shift();
-  if(p.mode!=='H'){const s=now<p.t1-.15?'Listen…':'Your turn.';if(s!==p.said){p.said=s;status()}}
+  if(p.mode==='B'&&!p.on)return;
+  if(p.mode!=='H'){const s=now<p.t1-p.T?'2':now<p.t1-.15?'1':'Your turn.';if(s!==p.said){p.said=s;status()}}
   const lt=p.notes.length?p.notes[p.notes.length-1].t:p.t1;
   if(p.end?now>p.end:p.mode==='B'&&now-lt>Math.max(2.5,p.T*1.3))finish()}
 setInterval(tick,20);
 function finish(){const p=P,now=ac.currentTime;stop();if(p.mode==='H'){render();return}
   const r=judge(p.E,p.mode,p.T,p.notes,p.t1),g=pg(p.E.id,p.mode);
+  if(p.mode!=='B'&&(p.other>=3||p.early>=4)){res={why:p.other>=3?`You played the ${p.mode==='L'?'right':'left'} hand too. The app is already playing that one, so play only your ${p.mode==='L'?'left':'right'} hand.`:'You started during the two bars before your turn. Wait for “Go”.'};if(S.auto)wait=now+7;render();return}
   if(r.none){res={none:true};render();return}
   last={p,notes:p.notes.map(x=>({n:x.n,v:x.v,t:x.t,off:x.off??now}))};
   if(DAY.d!==today())DAY={d:today(),s:0};DAY.s+=now-p.t0;
@@ -399,12 +407,13 @@ function finish(){const p=P,now=ac.currentTime;stop();if(p.mode==='H'){render();
   if(a==='c'&&b==='c'&&!g.hold){g.v=Math.min(goal+20,Math.max(g.v+1,Math.round(g.v*1.06)));g.hold=true}else if(a==='m'&&b==='m'&&!g.hold){g.v=Math.max(6,Math.min(g.v-1,Math.round(g.v*.9)));g.hold=true}else g.hold=false;
   if(g.v!==v0&&g.v>v0)r.sp=`Two clean rounds: a bit faster now, ${g.v}.`;else if(g.v<v0)r.sp=`Slowing down to ${g.v}. Get it clean there first.`;else if(ok)r.sp='One more like this and it speeds up.';else if(r.grade==='c')r.sp=`Even, but slower than asked: you played at ${Math.round(60/r.real)}.`;
   if(ok&&v0>=goal&&g.best===v0)r.sp='You’ve reached the goal speed here. Time for the next exercise.';
-  res=r;if(S.auto)wait=now+6;store();render()}
+  res=r;if(S.auto)wait=now+(p.mode==='B'?1.2:6);store();render()}
 
 /* ===== screen ===== */
+const reg=n=>pcName(n)+(Math.floor(n/12)-1);
 const X=p=>9+p*82;
 function names(){return exo(S.ex).bar(curBar)}
-function setBar(b){if(b===curBar&&$('dia').firstChild)return;curBar=b;drawDia()}
+function setBar(b,f){if(!f&&b===curBar&&$('dia').firstChild)return;curBar=b;drawDia()}
 function drawDia(){const E=exo(S.ex),x=E.bar(curBar),y={R:66,L:134};let h='';
   for(const hd of['R','L']){h+=`<i class="ln" style="top:${y[hd]}px"></i><span class="hn" style="top:${y[hd]+(hd==='R'?-54:32)}px">${hd==='R'?'Right':'Left'} hand</span>`;x[hd].forEach((n,i)=>h+=`<span class="n" data-d="${hd}${i}" style="left:${X(i/x[hd].length)}%;top:${y[hd]}px">${pcName(n)}</span>`);h+=`<span class="n ghost" style="left:${X(1)}%;top:${y[hd]}px"></span>`}
   if(res&&res.spots)for(const s of res.spots)for(const hd of['R','L'])if(s[hd]!=null)h+=`<i class="got" style="left:${X(s.p+s[hd])}%;top:${y[hd]+(hd==='R'?-32:32)}px"></i>`;
@@ -413,19 +422,25 @@ function drawDia(){const E=exo(S.ex),x=E.bar(curBar),y={R:66,L:134};let h='';
 function dot(h,i,cls){const e=document.querySelector(`[data-d="${h}${i}"]`);if(e){e.classList.add(cls);setTimeout(()=>e.classList.remove(cls),170)}
   const q=slots(exo(S.ex).l,exo(S.ex).r).findIndex(s=>s[h]===i),w=$('say').children[q];if(w){w.classList.add('on');setTimeout(()=>w.classList.remove('on'),220)}}
 const cnt={L:0,R:0};
-function hitDot(n){const E=P.E,x=E.bar(curBar),h=P.mode!=='B'?P.mode:Math.abs(n-avgOf(x.L))<Math.abs(n-avgOf(x.R))?'L':'R';if(P.notes.length===1)cnt.L=cnt.R=0;let i;
+function hitDot(n){const E=P.E,x=E.bar(curBar),h=P.mode!=='B'?P.mode:Math.abs(n-avgOf(x.L))<Math.abs(n-avgOf(x.R))?'L':'R';let i;
   if(P.mode==='B')i=cnt[h]++%x[h].length;else{const t=(P.notes[P.notes.length-1].t-P.t1)/P.T;i=((Math.round(t*x[h].length)%x[h].length)+x[h].length)%x[h].length}
   dot(h,i,'on')}
 const avgOf=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const resHTML=more=>`<h3>${res.grade==='c'?(res.slow?'Even, but slow.':'Clean.'):res.grade==='n'?'Nearly.':'Messy.'}</h3><ul>${[...res.f.slice(0,3),...(res.f.length||res.grade==='c'?[]:['The notes are right, but the spacing is uneven.']),res.sp].filter(Boolean).map(x=>`<li>${x}</li>`).join('')}<li>The blue-grey marks show where your notes landed on average.</li>${more||''}</ul>`;
 function status(){const e=$('st');
-  if(P){e.innerHTML=P.mode==='H'?'<h3>Listen to both hands.</h3>':P.said==='Your turn.'?`<h3>${P.mode==='B'?'Your turn, both hands.':P.mode==='L'?'You play the left hand.':'You play the right hand.'}</h3><ul><li>${P.mode==='B'?`The app is quiet now. Play ${BARS} bars at your own pace.`:'The app plays the other hand. Stay with it.'}</li></ul>`:'<h3>Listen: two bars first.</h3>';return}
+  const hd=P&&(P.mode==='L'?'left':'right'),ot=P&&(P.mode==='L'?'right':'left');
+  if(P&&P.mode==='B'&&!P.on){const x=P.E.bar(0),go=`<li><b>${res?'Again? ':''}Start whenever you like:</b> left hand on ${reg(x.L[0])}, right hand on ${reg(x.R[0])}, pressed together.${res?'':' The app stays silent and follows you. Play '+BARS+' bars.'}</li>`;e.innerHTML=res?resHTML(go):`<h3>Ready when you are.</h3><ul>${go}<li>Not sure how it goes? Press Stop, then Hear it.</li></ul>`;return}
+  if(P&&P.mode!=='H'&&P.said!=='Your turn.'){e.innerHTML=`<h3 class="cnt"><b>${P.said||2}</b> Don’t play yet.</h3><ul><li>The app plays both hands for two bars. Then it drops the ${hd} hand, and you take over.</li></ul>`;return}
+  if(P){e.innerHTML=P.mode==='H'?'<h3>Just listen.</h3><ul><li>Say the words along with it.</li></ul>':P.said==='Your turn.'?`<h3 class="cnt">${P.mode==='B'?'Keep going.':`<b>Go!</b> Only your ${hd} hand.`}</h3><ul><li>${P.mode==='B'?`${BARS} bars, at your own pace.`:`The app keeps playing the ${ot} hand.`}</li></ul>`:'';return}
+  if(res&&res.why){e.innerHTML=`<h3>Let’s try that again.</h3><ul><li>${res.why}</li>${wait?'<li id="cd"></li>':''}</ul>`;return}
   if(res&&res.none){e.innerHTML='<h3>I didn’t hear enough to say anything.</h3><ul><li>Press Start when you’re ready.</li></ul>';return}
-  if(res){e.innerHTML=`<h3>${res.grade==='c'?(res.slow?'Even, but slow.':'Clean.'):res.grade==='n'?'Nearly.':'Messy.'}</h3><ul>${[...res.f.slice(0,3),...(res.f.length||res.grade==='c'?[]:['The notes are right, but the spacing is uneven.']),res.sp].filter(Boolean).map(x=>`<li>${x}</li>`).join('')}<li>The blue-grey marks show where your notes landed on average.</li>${wait?'<li id="cd"></li>':''}</ul>`;return}
-  e.innerHTML=`<h3>${S.mode==='B'?'Two bars to listen, then you play both hands.':'Two bars to listen, then you join with the '+(S.mode==='L'?'left':'right')+' hand.'}</h3><ul><li>Say the words out loud while you play. It helps more than counting.</li></ul>`}
+  if(res){e.innerHTML=resHTML(wait?'<li id="cd"></li>':'');return}
+  const h=S.mode==='L'?'left':'right',o=S.mode==='L'?'right':'left';
+  e.innerHTML=S.mode==='B'?'<h3>You play both hands, alone.</h3><ul><li>Press Start. The app stays silent and waits for your first two keys.</li></ul>':`<h3>You play the ${h} hand, the app plays the ${o}.</h3><ul><li>Press Start and wait: 2, 1, Go.</li></ul>`}
 function render(){const E=exo(S.ex),g=pg();spell=[MIX,FLAT,FLAT,SHARP][KEYS4.findIndex(k=>k[0]===+S.key)]||MIX;labelKb();
   $('ti').textContent=`${E.l} against ${E.r}: ${STEPS[E.s].n.toLowerCase()}`;$('ld').textContent=`Left hand plays ${E.l}, right hand plays ${E.r}, in the same time. ${STEPS[E.s].d}`;
   $('say').innerHTML=slots(E.l,E.r).map(s=>`<span>${word(s)}</span>`).join(' ');
-  $('modes').innerHTML=[['L','Left only'],['R','Right only'],['B','Both hands']].map(([k,n])=>`<button type="button" data-mode="${k}" aria-pressed="${S.mode===k}">${n}</button>`).join('');
+  $('modes').innerHTML=[['L','1. Left, app plays right'],['R','2. Right, app plays left'],['B','3. Both, on your own']].map(([k,n])=>`<button type="button" data-mode="${k}" aria-pressed="${S.mode===k}">${n}</button>`).join('');
   $('bGo').textContent=P&&P.mode!=='H'||wait?'Stop':'Start';$('bHear').textContent=P&&P.mode==='H'?'Stop':'Hear it';
   $('sV').textContent=g.v;$('sG').textContent=`bars a minute, goal ${E.goal}`;$('mt').style.width=Math.min(100,g.best/E.goal*100)+'%';
   $('dots').innerHTML=g.log.length?'Last rounds '+g.log.map(x=>`<i class="${x}" title="${{c:'Clean',n:'Nearly',m:'Messy'}[x]}"></i>`).join(''):'';
