@@ -102,6 +102,10 @@ input[type=text]{background:var(--card2);border:1px solid var(--line2);border-ra
 .kb{height:112px}
 
 .fb{margin:0 0 14px;padding:10px 14px;border:1px solid var(--line2);border-radius:10px;color:var(--text)}.fb:empty{display:none}
+.note{margin:12px 0 0;padding:10px 14px;border-left:3px solid var(--echo);background:var(--panel);border-radius:0 10px 10px 0;color:var(--soft)}.note b{color:var(--text)}
+.barpick{position:relative;height:40px;margin-top:6px}
+.barpick button{position:absolute;top:0;bottom:0;padding:0;border:1px solid var(--card);border-radius:8px;background:var(--card2);color:var(--soft);font-size:14px}
+.barpick button[aria-pressed=true]{background:var(--echo2);color:var(--text);font-weight:700}
 </style>
 </head>
 <body>
@@ -131,7 +135,7 @@ input[type=text]{background:var(--card2);border:1px solid var(--line2);border-ra
 </main>
 </div>
 <section class="kbwrap" aria-label="Keyboard"><div class="wrap" style="overflow-x:auto"><div id="kb" class="kb"></div></div></section>
-<div class="wrap"><footer style="padding-top:14px">First test version. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
+<div class="wrap"><footer style="padding-top:14px">Test version 2. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
 <script>
 (()=>{
 'use strict';
@@ -165,10 +169,106 @@ function hands(notes,split){
   let k=0;for(let q=1;q<K;q++)if(prev[q]<prev[k])k=q;
   const out=[];for(let i=N-1;i>=0;i--){out[i]=notes[i].n<=lo+k?'lh':'rh';k=back[i][k]}
   return out}
+/* Notes struck together count as one event. */
+function cluster(notes){const ev=[];for(const x of notes){const e=ev[ev.length-1];if(e&&x.on-e.last<0.06&&x.on-e.t<0.1){e.notes.push(x);e.last=x.on}else ev.push({t:x.on,last:x.on,notes:[x]})}
+  for(const e of ev){const l=e.notes.some(x=>x.hand==='lh'),r=e.notes.some(x=>x.hand==='rh');e.w=(l?1:0)+(r?0.5:0)}return ev}
+
+/* Steps: follow the smallest regular pulse through the take, letting its speed drift like a person does. */
+function steps(ev){
+  const U=[];for(let u=0.11;u<1.35;u*=1.05)U.push(u);
+  const K=U.length,N=ev.length,SK=8,sc=[],bk=[],pre=[0];for(const e of ev)pre.push(pre[pre.length-1]+e.w*0.5);
+  for(let i=0;i<N;i++){const s=new Float64Array(K),b=new Array(K).fill(null);
+    for(let k=0;k<K;k++){let best=i<=4?-pre[i]:-Infinity,bb=null;
+      for(let j=Math.max(0,i-SK);j<i;j++){const d=ev[i].t-ev[j].t,skip=pre[i]-pre[j+1];
+        for(let q=Math.max(0,k-3);q<=Math.min(K-1,k+3);q++){const u=(U[k]+U[q])/2,r=Math.round(d/u),dq=(k-q)*0.0488;
+          for(let m=Math.max(1,r-1);m<=r;m++){const er=(d-m*u)/u,v=sc[j][q]-skip-Math.min(1,18*er*er)-40*dq*dq-Math.min(2.5,0.22*(m-1));
+            if(v>best){best=v;bb=[j,q,m]}}}}
+      s[k]=best+ev[i].w;b[k]=bb}
+    sc.push(s);bk.push(b)}
+  let bi=N-1,bq=0,bv=-Infinity;for(let i=Math.max(0,N-5);i<N;i++)for(let k=0;k<K;k++){const v=sc[i][k]-(pre[N]-pre[i+1]);if(v>bv){bv=v;bi=i;bq=k}}
+  const path=[];for(let c=[bi,bq,0];c;){const b=bk[c[0]][c[1]];path.unshift({t:ev[c[0]].t,u:U[c[1]],m:b?b[2]:0});c=b}
+  let g=0;for(const p of path){g+=p.m;p.g=g}
+  return path}
+function gridMaps(path){const F=path[0],L=path[path.length-1];
+  const pos=t=>{if(t<=F.t)return F.g+(t-F.t)/F.u;if(t>=L.t)return L.g+(t-L.t)/L.u;let a=0,b=path.length-1;while(b-a>1){const m=(a+b)>>1;path[m].t<=t?a=m:b=m}return path[a].g+(t-path[a].t)/(path[b].t-path[a].t)*(path[b].g-path[a].g)};
+  const time=g=>{if(g<=F.g)return F.t+(g-F.g)*F.u;if(g>=L.g)return L.t+(g-L.g)*L.u;let a=0,b=path.length-1;while(b-a>1){const m=(a+b)>>1;path[m].g<=g?a=m:b=m}return path[a].t+(g-path[a].g)/(path[b].g-path[a].g)*(path[b].t-path[a].t)};
+  return{pos,time}}
+const SNAP=[0,0.25,1/3,0.5,2/3,0.75,1];
+function snap(p){const f=Math.floor(p),r=p-f;let b=0;for(const s of SNAP)if(Math.abs(r-s)<Math.abs(r-b))b=s;return f+b}
+
+/* How much each step looks like beat 1 of a bar of m steps: lowest left-hand note, and the harmony changing there. */
+function evidence(G,low,pcs,rh,m){const d=new Float64Array(G),a=new Float64Array(G),nov=new Float64Array(G);
+  const bag=(x,y)=>{const s=new Set();for(let i=Math.max(0,x);i<Math.min(G,y);i++)for(const p of pcs[i])s.add(p);return s};
+  for(let g=0;g<G;g++){
+    if(low[g]<999){let mn=999;for(let i=g+1;i<Math.min(G,g+m);i++)mn=Math.min(mn,low[i]);a[g]=low[g]<mn?1:low[g]===mn?0.55:0}else if(rh[g])a[g]=0.1;
+    const A=bag(g-m,g),B=bag(g,g+m);if(A.size&&B.size){let both=0;for(const p of A)if(B.has(p))both++;nov[g]=1-both/(A.size+B.size-both)}
+    d[g]=a[g]+0.5*nov[g]}
+  return{d,a,nov}}
+/* Lay bars of m steps along the take. A bar of another length is allowed, but only when the notes really insist. */
+function layBars(G,ev,m,pins){const best=new Float64Array(G).fill(-Infinity),from=new Int32Array(G).fill(-1),d=g=>ev.d[g]+(pins.includes(g)?60:0);
+  for(let g=0;g<G;g++){if(g<2*m)best[g]=-0.03*g-(g>=m?1.6:0);for(let L=1;L<=2*m&&L<=g;L++){const v=best[g-L]-(L===m?0:L<m?2.6:1.6);if(v>best[g]){best[g]=v;from[g]=g-L}}best[g]+=d(g)}
+  let e=G-1;for(let g=G-1;g>=Math.max(0,G-m);g--)if(best[g]>best[e])e=g;
+  const downs=[];for(let g=e;g>=0;g=from[g])downs.unshift(g);
+  return{downs,mean:downs.reduce((s,g)=>s+ev.d[g],0)/downs.length,sure:downs.reduce((s,g)=>s+ev.a[g],0)/downs.length}}
+
 const KMAJ=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],KMIN=[6.33,2.68,3.52,5.38,2.6,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
 function findKey(notes,firstLow,lastLow){const h=new Array(12).fill(0);for(const x of notes)h[x.n%12]+=Math.min(1.5,Math.max(0.1,x.end-x.on));
   const cor=(p,r)=>{const mp=p.reduce((a,b)=>a+b)/12,mh=h.reduce((a,b)=>a+b)/12;let s=0,x=0,y=0;for(let i=0;i<12;i++){const u=p[i]-mp,v=h[(i+r)%12]-mh;s+=u*v;x+=u*u;y+=v*v}return s/Math.sqrt(x*y||1)};
   let b=null;for(let r=0;r<12;r++)for(const minor of[false,true]){const s=cor(minor?KMIN:KMAJ,r)+(firstLow===r?0.12:0)+(lastLow===r?0.04:0);if(!b||s>b.s)b={pc:r,minor,s}}return{pc:b.pc,minor:b.minor}}
+const CH=[['',[0,4,7],0],['m',[0,3,7],0],['7',[0,4,7,10],.07],['m7',[0,3,7,10],.07],['maj7',[0,4,7,11],.07],['dim',[0,3,6],.06],['m7♭5',[0,3,6,10],.09],['sus2',[0,2,7],.12],['sus4',[0,5,7],.12],['add9',[0,2,4,7],.09],['m add9',[0,2,3,7],.09]];
+function findChord(w,bass,key,lw){let tot=0;for(const x of w)tot+=x;if(!tot)return null;
+  const scale=(key.minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11]).map(x=>(x+key.pc)%12);let b=null;
+  for(let r=0;r<12;r++)for(const[name,iv,cost]of CH){let s=-cost;for(const i of iv){const p=(r+i)%12,x=w[p]/tot;s+=x;if(x<0.02)s-=i===7||i===6?0.1:i===0?0.35:i===3||i===4?0.2:0.4;if(scale.includes(p))s+=0.02;if(lw&&cost&&!lw[p]&&i!==0&&i!==7&&i!==3&&i!==4)s-=0.15}
+    if(r===bass)s+=0.14;if(lw&&!lw[r])s-=0.3;if(!b||s>b.s)b={r,name,iv,s}}
+  const third=b.iv.find(i=>i===3||i===4);return{root:b.r,type:b.name,bass:bass==null?b.r:bass,guess:third!=null&&w[(b.r+third)%12]/tot<0.02}}
+/* A melody that comes down near the left hand: a note struck with a much lower bass note and held on top while the left hand goes on. */
+function handsLow(notes,split){const h=hands(notes,split);if(split!=='auto')return h;
+  for(let i=0;i<notes.length;i++){const x=notes[i];if(h[i]!=='lh')continue;let bass=false,top=true,later=false,rh=false,near=false;
+    for(let j=0;j<notes.length;j++){if(j===i)continue;const y=notes[j],d=y.on-x.on;if(d<-4||d>4)continue;
+      if(h[j]==='rh'){near=true;if(Math.abs(d)<0.08||(d<0&&y.off>x.on+0.08))rh=true;continue}
+      if(Math.abs(d)<0.08){if(y.n>x.n)top=false;if(y.n<=x.n-7)bass=true}
+      else if(d>0&&y.on<x.off-0.05){if(y.n<x.n)later=true;else if(y.n>x.n)top=false}}
+    if(bass&&top&&later&&near&&!rh)h[i]='rh*'}
+  return h.map(x=>x==='rh*'?'rh':x)}
+const METERS=[2,3,4,6,8,12];
+function analyze(raw,fix){
+  const notes=raw.map(r=>({n:r[0],v:r[1],on:r[2],off:r[3],end:r[4]})).sort((a,b)=>a.on-b.on||a.n-b.n);
+  const hs=handsLow(notes,fix.split||'auto');notes.forEach((x,i)=>x.hand=hs[i]);
+  const evs=cluster(notes),path=steps(evs),{pos,time}=gridMaps(path);
+  /* notes struck together share one spot; anything within 70 ms of a step belongs on it */
+  for(const e of evs){const p=pos(e.t),near=Math.round(p),q=Math.abs(time(near)-e.t)<0.07?near:snap(p);for(const x of e.notes)x.p=p,x.q=q}
+  const g0=Math.min(0,...notes.map(x=>Math.floor(x.q)));if(g0<0){for(const p of path)p.g-=g0;for(const x of notes)x.p-=g0,x.q-=g0}
+  const G=Math.floor(Math.max(...notes.map(x=>x.q)))+1,low=new Array(G).fill(999),pcs=Array.from({length:G},()=>[]),rh=new Array(G).fill(false);
+  for(const x of notes){const g=Math.round(x.q);if(Math.abs(x.q-g)>0.26||g>=G)continue;if(x.hand==='lh')low[g]=Math.min(low[g],x.n);else rh[g]=true}
+  for(const x of notes)if(x.hand==='lh')pcs[Math.min(G-1,Math.floor(x.q+0.01))].push(x.n%12);
+  const us=path.map(p=>p.u).sort((a,b)=>a-b),u=us[us.length>>1],pins=fix.pins||[];
+  let m=fix.m,lay;
+  if(m)lay=layBars(G,evidence(G,low,pcs,rh,m),m,pins);
+  else{let bs=-Infinity;const got={};
+    for(const c of METERS){if(c>G)continue;const ev=evidence(G,low,pcs,rh,c),l=layBars(G,ev,c,pins),D=Math.abs(Math.log2(c*u/1.8));got[c]={l,ev};
+      const odd=l.downs.filter((g,i)=>i&&g-l.downs[i-1]!==c).length/l.downs.length,s=l.mean-0.06*Math.log2(c)-0.3*Math.max(0,D-1)-odd;if(s>bs){bs=s;m=c;lay=l}}
+    if(!m){m=G;lay=layBars(G,evidence(G,low,pcs,rh,m),m,pins)}
+    /* short bars of 2 or 4 whose harmony only moves every other bar are half bars */
+    if((m===2||m===4)&&m*u<(m===2?2.4:1.2)&&got[2*m]){const nv=got[m].ev.nov,av=p=>{const v=lay.downs.filter((g,i)=>i&&i%2===p).map(g=>nv[g]);return v.length>1?v.reduce((x,y)=>x+y)/v.length:0},e=av(0),o=av(1);
+      if(Math.abs(e-o)>0.2){const par=o>e?1:0,d=lay.downs.filter((g,i)=>i%2===par);lay={downs:d,mean:lay.mean,sure:lay.sure};m*=2}}}
+  let downs=lay.downs.map(g=>g+(fix.shift||0)).filter(g=>g<G);
+  while(downs.length&&downs[0]>=m)downs.unshift(downs[0]-m);while(downs.length>1&&downs[1]<=0)downs.shift();if(!downs.length)downs=[0];
+  const lhs=notes.filter(x=>x.hand==='lh'),fl=lhs.find(x=>x.q>=downs[0])||lhs[0],ll=lhs[lhs.length-1];
+  const key=findKey(notes,fl?fl.n%12:null,ll?ll.n%12:null);
+  const bars=[];
+  const mk=(a,b,pick)=>{const ns=notes.filter(x=>x.q>=a-0.001&&x.q<b-0.001),held=pick?[]:lhs.filter(x=>x.q<a-0.001&&x.off>time(a)+0.4*u);
+    const w=new Array(12).fill(0),lw=new Array(12).fill(0);let bass=999;
+    for(const x of ns){if(x.hand==='lh'){lw[x.n%12]=1;w[x.n%12]+=1;if(x.n<bass)bass=x.n}else w[x.n%12]+=Math.min(0.6,0.2+0.1*(x.off-x.on)/u)}
+    for(const x of held){lw[x.n%12]=1;w[x.n%12]+=0.6;bass=Math.min(bass,x.n)}
+    let chord=null;const has=ns.some(x=>x.hand==='lh')||held.length;
+    if(!pick){if(has){const first=[...ns.filter(x=>x.hand==='lh'&&x.q<a+0.5),...held].map(x=>x.n);if(first.length)bass=Math.min(...first);w[bass%12]+=0.5;chord=findChord(w,bass%12,key,lw)}else if(bars.length&&bars[bars.length-1].chord)chord={...bars[bars.length-1].chord,same:true};else chord=findChord(w,null,key)}
+    const mel=[];for(const x of ns.filter(x=>x.hand==='rh')){const l=mel[mel.length-1];if(l&&x.on-l.on<0.06){if(x.n>l.n)mel[mel.length-1]=x}else mel.push(x)}
+    bars.push({a,b,steps:b-a,t0:time(a),t1:time(b),pick,chord,notes:ns,mel})};
+  if(notes.some(x=>x.q<downs[0]-0.001))mk(Math.min(0,downs[0]-1),downs[0],true);
+  downs.forEach((g,i)=>mk(g,i+1<downs.length?downs[i+1]:g+m,false));
+  let k=0;for(const b of bars)b.no=b.pick?0:++k;
+  return{notes,bars,m,u,key,sure:lay.sure,noLeft:!lhs.length,time,auto:!fix.m&&!(fix.pins||[]).length&&!fix.shift}}
+
 /* ===== sound and MIDI (from Echo Partner) ===== */
 function voice(n,v,t,d,dest){const f=440*2**((n-69)/12),g=ac.createGain(),lp=ac.createBiquadFilter(),o1=ac.createOscillator(),o2=ac.createOscillator(),g2=ac.createGain();lp.type='lowpass';lp.frequency.setValueAtTime(Math.min(9000,f*8),t);lp.frequency.exponentialRampToValueAtTime(Math.max(240,f*1.3),t+1.4);o1.type='triangle';o2.type='sine';o1.frequency.value=f;o2.frequency.value=f*2;g2.gain.value=0.22;o1.connect(lp);o2.connect(g2);g2.connect(lp);lp.connect(g);g.connect(dest||master);const peak=0.04+0.2*(v/127);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+0.008);g.gain.setTargetAtTime(0.0001,t+0.01,1.1);o1.start(t);o2.start(t);const stop=at=>{g.gain.setTargetAtTime(0.0001,at,0.09);o1.stop(at+0.6);o2.stop(at+0.6)};if(d!=null)stop(t+Math.max(0.05,d));else{o1.stop(t+8);o2.stop(t+8)}return{stop}}
 function vlq(n){const b=[n&127];while(n>>=7)b.unshift((n&127)|128);return b}
@@ -226,7 +326,19 @@ function ready(id,v,bars){const T=TUNES[id],B=3*BEAT,out=[],n=bars||8,mel=v==='f
     let p=t;for(const[x,d]of mel[b]){out.push([x+(v==='up'?12:0),p===t?80:70,p,p+d*BEAT-.02,p+d*BEAT-.02,'rh']);p+=d*BEAT}}
   const last={};out.sort((a,b)=>a[2]-b[2]||a[0]-b[0]);for(const x of out){const l=last[x[0]];if(l){l[3]=Math.min(l[3],x[2]-.02);l[4]=Math.min(l[4],x[2]-.02)}last[x[0]]=x}
   return{notes:out,ped:[],len:n*B,ready:id,bars:n}}
-function setHands(t){if(!t||t.ready)return t;const h=hands(t.notes.map(x=>({n:x[0],on:x[2]})),S.split);t.notes.forEach((x,i)=>x[5]=h[i]);return t}
+function setHands(t){if(!t||t.ready)return t;const h=handsLow(t.notes.map(x=>({n:x[0],on:x[2],off:x[3]})),S.split);t.notes.forEach((x,i)=>x[5]=h[i]);return t}
+/* bars of a recorded take, guessed from the left hand */
+const barMemo=new WeakMap();
+function barsOf(t){if(!t)return null;if(t.ready)return Array.from({length:t.bars},(_,i)=>({a:i*3*BEAT,b:(i+1)*3*BEAT}));
+  const m=barMemo.get(t);if(m&&m.split===S.split)return m.bars;let bars=null;
+  try{const A=analyze(t.notes,{split:S.split}),B=A.bars.map(x=>({a:Math.max(0,Math.min(t.len,x.t0)),b:Math.max(0,Math.min(t.len,x.t1)),pick:x.pick})).filter(x=>x.b-x.a>.05);
+    if(B.length>1){B[0].a=0;B[B.length-1].b=t.len;bars=B}}catch(e){console.warn(e)}
+  barMemo.set(t,{split:S.split,bars});return bars}
+/* one bar of the example lasts as long as one of yours; half and double readings are folded back */
+function exampleK(){const b=barsOf(X.full||X.theme);if(!b||b.length<3)return 1;const d=b.slice(0,-1).filter(x=>!x.pick).map(x=>x.b-x.a).sort((p,q)=>p-q);let v=d[d.length>>1]||1.5;while(v<.75)v*=2;while(v>3.2)v/=2;return v/(3*BEAT)}
+function cut(t,i,j){const B=barsOf(t),a=B[i].a,b=B[j].b,end=j===B.length-1,ns=t.notes.filter(x=>x[2]>=a-.07&&(end||x[2]<b-.07));if(ns.length<4)return null;
+  const z=Math.min(a,ns[0][2]),len=+(b-z).toFixed(3),f=x=>+(x-z).toFixed(3);let down=0;for(const q of t.ped)if(q[0]<z)down=q[1];
+  return{notes:ns.map(x=>[x[0],x[1],f(x[2]),f(Math.min(x[3],b+.3)),f(Math.min(x[4],b+.4)),x[5]]),ped:[[0,down],...t.ped.filter(q=>q[0]>=z&&q[0]<=b).map(q=>[f(q[0]),q[1]])],len,at:t.at}}
 function join(list){const notes=[],ped=[];let at=0;list.forEach((t,i)=>{if(i)ped.push([at,0]);t.notes.forEach(x=>notes.push([x[0],x[1],x[2]+at,x[3]+at,Math.min(x[4],t.len+.4)+at,x[5]]));t.ped.forEach(p=>{if(p[0]<=t.len)ped.push([p[0]+at,p[1]])});at+=t.len});ped.push([at,0]);return{notes,ped,len:at}}
 
 /* ===== what changed: facts only, never a score ===== */
@@ -274,8 +386,8 @@ function finish(){const what=armed,R=rec;armed=rec=null;if(!R){render();return}
 setInterval(()=>{if(!ac)return;const now=ac.currentTime;if(rec){if((now-rec.last>STOP&&!active.size)||now-rec.last>12)finish();else{const e=$('recN');if(e)e.textContent=`${plural(rec.notes.length,'note')}, ${Math.round(now-rec.t0)} s`}}if(PB)pbStep(now)},20);
 
 /* ===== playing back: a list of parts, each with the picture it belongs to ===== */
-function play(key,parts,slow){const same=PB&&PB.key===key;stopPlay();if(same)return;if(armed)return;audio();const k=slow&&S.slow?2:1,list=[],segs=[];let at=0;
-  for(const p of parts){segs.push({id:p.id,a:at,b:at+p.take.len*k});const last={};for(const x of p.take.notes){const e={t:at+x[2]*k,n:x[0],v:x[1],d:Math.min(6,(Math.min(x[4],p.take.len+1)-x[2])*k)},l=last[x[0]];if(l)l.d=Math.max(.04,Math.min(l.d,e.t-l.t-.02));last[x[0]]=e;list.push(e)}at+=p.take.len*k}
+function play(key,parts,slow,speed){const same=PB&&PB.key===key;stopPlay();if(same)return;if(armed)return;audio();const k=(slow&&S.slow?2:1)*(speed||1),list=[],segs=[];let at=0;
+  for(const p of parts){segs.push({id:p.id,p0:p.p0||0,p1:p.p1||1,a:at,b:at+p.take.len*k});const last={};for(const x of p.take.notes){const e={t:at+x[2]*k,n:x[0],v:x[1],d:Math.min(6,(Math.min(x[4],p.take.len+1)-x[2])*k)},l=last[x[0]];if(l)l.d=Math.max(.04,Math.min(l.d,e.t-l.t-.02));last[x[0]]=e;list.push(e)}at+=p.take.len*k}
   list.sort((a,b)=>a.t-b.t);PB={key,d:outDev(),list,segs,i:0,t0:ac.currentTime+.15,len:at,off:[],voices:[],used:new Set(),timers:[]};marks()}
 function pbStep(now){const P=PB,ahead=now+.12;
   while(P.i<P.list.length&&P.t0+P.list[P.i].t<ahead){const e=P.list[P.i++],at=Math.max(now,P.t0+e.t),v=Math.max(1,Math.min(127,Math.round(e.v*S.vol/100)));
@@ -286,14 +398,18 @@ function pbStep(now){const P=PB,ahead=now+.12;
   if(P.i>=P.list.length&&now>P.t0+P.len+.5&&!P.off.length)stopPlay()}
 function stopPlay(){if(!PB)return;const p=PB;PB=null;p.timers.forEach(clearTimeout);for(const n in kels)keyEl(n,'echo',false);if(p.d){const later=performance.now()+140;try{for(const n of p.used)p.d.send([0x80,n,0],later)}catch(e){}}else p.voices.forEach(v=>{try{v.stop(ac.currentTime)}catch(e){}});marks()}
 function marks(){document.querySelectorAll('[data-play]').forEach(b=>{const on=!!PB&&PB.key===b.dataset.play;if(!b.dataset.l)b.dataset.l=b.textContent;b.textContent=on?'Stop':b.dataset.l})}
-function frame(){const now=ac?ac.currentTime:0;document.querySelectorAll('.roll').forEach(r=>{const s=PB&&PB.segs.find(s=>s.id===r.dataset.r&&now-PB.t0>=s.a&&now-PB.t0<s.b);r.querySelector('.ph').style.left=s?(now-PB.t0-s.a)/(s.b-s.a)*100+'%':'-4px'});requestAnimationFrame(frame)}
+function frame(){const now=ac?ac.currentTime:0;document.querySelectorAll('.roll').forEach(r=>{const s=PB&&PB.segs.find(s=>s.id===r.dataset.r&&now-PB.t0>=s.a&&now-PB.t0<s.b);r.querySelector('.ph').style.left=s?(s.p0+(s.p1-s.p0)*(now-PB.t0-s.a)/(s.b-s.a))*100+'%':'-4px'});requestAnimationFrame(frame)}
 
 /* ===== the session, kept in this browser so a refresh loses nothing ===== */
-const blank=()=>({step:1,kind:null,theme:null,move:null,tries:[],pick:null,parts:[],chain:null,kept:null});
-let X=blank(),kept=[],sure=null;
+const blank=()=>({step:1,kind:null,theme:null,full:null,sel:null,move:null,tries:[],pick:null,parts:[],chain:null,kept:null});
+let X=blank(),kept=[],sure=null,anchor=null;
 try{const s=JSON.parse(localStorage.getItem('st.session'));if(s&&s.tries)X=Object.assign(blank(),s);const k=JSON.parse(localStorage.getItem('st.kept'));if(Array.isArray(k))kept=k}catch(e){}
+if(X.kind==='own'&&!X.full)X.full=X.theme;
+[X.full,X.theme,...X.tries,...X.parts.map(p=>p.take),X.chain].forEach(setHands);
+function trim(i,j){const n=barsOf(X.full).length,all=i===0&&j===n-1,t=all?X.full:cut(X.full,i,j);if(!t){say('Too few notes in there. Pick more bars.');render();return}
+  const F=X.full;stopPlay();newSession('own',t);X.full=F;X.sel=all?null:[i,j];say('');store();render()}
 function store(){try{localStorage.setItem('st.session',JSON.stringify(X));localStorage.setItem('st.kept',JSON.stringify(kept));return true}catch(e){say('Your browser is out of space for this page. Delete something you kept.');return false}}
-function newSession(kind,theme){X=blank();X.kind=kind;X.theme=theme;setSpell()}
+function newSession(kind,theme){X=blank();X.kind=kind;X.theme=theme;X.full=kind==='own'?theme:null;anchor=null;setSpell()}
 function setSpell(){const t=X.theme;spell=MIX;if(t&&!t.ready){const l=t.notes.filter(x=>x[5]==='lh');spell=spellFor(findKey(t.notes.map(x=>({n:x[0],on:x[2],end:x[4]})),l.length?l[0][0]%12:null,l.length?l[l.length-1][0]%12:null))}labelKb()}
 /* swapping the theme drops tries that aren't kept, so ask once */
 function mayDrop(key){const n=X.tries.length;if(!n||X.kept||sure===key){sure=null;return true}sure=key;say(`This starts over and drops your ${plural(n,'recorded try').replace('trys','tries')}. Press again to go ahead.`);return false}
@@ -306,8 +422,9 @@ const demoId=()=>X.kind==='rain'?'boat':'rain';
 const say=s=>{$('fb').textContent=s};
 const reg=n=>pcName(n)+(Math.floor(n/12)-1);
 function range(...ts){const a=ts.flatMap(t=>t.notes.map(x=>x[0]));return[Math.min(...a),Math.max(...a)]}
-function roll(id,t,[lo,hi]){const W=Math.max(300,($('work').clientWidth||700)),L=x=>x/t.len*100,y=n=>36+(hi-n)/Math.max(1,hi-lo)*58;let h='';
+function roll(id,t,[lo,hi],lines){const W=Math.max(300,($('work').clientWidth||700)),L=x=>x/t.len*100,y=n=>36+(hi-n)/Math.max(1,hi-lo)*58;let h='';
   if(t.bars)for(let b=1;b<t.bars;b++)h+=`<i class="bl" style="left:${b/t.bars*100}%"></i>`;
+  if(lines)for(const b of lines.slice(1))h+=`<i class="bl" style="left:${L(b.a)}%"></i>`;
   for(const x of t.notes)h+=`<i class="nt ${x[5]}" style="left:${L(x[2])}%;width:${Math.max(.4,L(Math.min(x[3],t.len)-x[2])-.2)}%;top:${y(x[0])}px"></i>`;
   const ends=[-9,-9];for(const m of line(t,'rh')){const s=pcName(m.n),w=(s.length*8+5)/W*100,l=Math.min(100-w,L(m.t)+.3),r=l>=ends[0]?0:l>=ends[1]?1:-1;if(r<0)continue;ends[r]=l+w;h+=`<span class="nm" style="left:${l}%;top:${3+r*15}px">${s}</span>`}
   const names=line(t,'rh').map(m=>pcName(m.n)).join(' ');
@@ -320,20 +437,27 @@ const main=(k,l)=>`<button type="button" class="btn pri" data-act="${k}" id="mai
 const recording=t=>`<div class="go"><button type="button" class="btn pri" data-act="done" id="mainBtn">Done</button><span class="recm"><span class="dot"></span><b>Recording.</b> ${t} <span id="recN"></span></span></div><p class="desc">It starts with your first note. Press Done or the space bar when you’re finished, or stop for ${STOP} seconds.</p>`;
 const secs=t=>Math.round(t.len)+' s';
 function barsHTML(id){const T=TUNES[id];return`<div class="bars">${T.ch.map((c,i)=>{const L=T.lh[i],l=id==='rain'?`${reg(L[0])}, then ${L[1].map(reg).join(' ')} twice`:[0,1,2,3,2,1].map(k=>reg(L[k])).join(' ');return`<div><b>${pcName(c[0])+c[1]}</b><p>${T.m[i].map(([n,d])=>reg(n)+(d>1?` <small>(${d} beats)</small>`:'')).join(' ')}</p><p class="l">${l}</p></div>`}).join('')}</div>`}
+/* your whole recording, with its bars to pick from */
+function trimHTML(){const F=X.full,B=barsOf(F),r=range(F);if(!B)return blk(themeName(),secs(F),roll('full',F,r),pb('theme','Listen'));
+  const s=anchor!=null?[anchor,anchor]:X.sel||[0,B.length-1],n0=B[0].pick?0:1,no=i=>i+n0,n=B.length;
+  const btn=B.map((b,i)=>`<button type="button" data-bar="${i}" aria-pressed="${i>=s[0]&&i<=s[1]}" aria-label="Bar ${no(i)}" style="left:${b.a/F.len*100}%;width:${(b.b-b.a)/F.len*100}%">${no(i)}</button>`).join('');
+  const long=!X.sel&&anchor==null&&n>9;
+  return blk(themeName(),`${secs(X.theme)}${X.sel?' of '+secs(F):''}`,roll('full',F,r,B)+`<div class="barpick" role="group" aria-label="Bars to use">${btn}</div>`,pb('theme','Listen')+(X.sel||anchor!=null?act('allBars','Use all bars'):''))+
+   `<p class="desc">${anchor!=null?`From bar ${no(anchor)}. Now tap the last bar you want.`:X.sel?`Using bars ${no(X.sel[0])} to ${no(X.sel[1])}. Tap a first and a last bar to change it.`:(long?'<b>That’s a lot to change in one go. Pick 4 to 8 bars:</b> tap the first one, then the last.':'To use only a part, tap the first bar, then the last.')} The bar lines are a guess from your left hand.</p>`}
 const VIEW={
 1(){let h=`<h2 class="t">Pick a tune</h2><p class="lead">Your own works best. Not in the mood? Take one of the two ready-made waltzes.</p><div class="pick3">
   <button type="button" class="pre" data-kind="own" aria-pressed="${X.kind==='own'}"><b>My own tune</b><span>4 to 8 bars, both hands. The one you always repeat is perfect.</span></button>${Object.keys(TUNES).map(k=>`<button type="button" class="pre" data-kind="${k}" aria-pressed="${X.kind===k}"><b>${TUNES[k].name}</b><span>${TUNES[k].desc}</span></button>`).join('')}</div>`;
   if(armed==='theme')return h+recording('Play your tune.');
-  if(X.kind&&X.theme){h+=blk(themeName(),secs(X.theme),roll('t',X.theme,range(X.theme)),pb('theme','Listen'));
+  if(X.kind&&X.theme){h+=X.kind==='own'?trimHTML():blk(themeName(),secs(X.theme),roll('t',X.theme,range(X.theme)),pb('theme','Listen'));
     if(X.kind!=='own')h+=barsHTML(X.kind)+'<p class="desc">Top line: melody. Below it: left hand. Learn it at your own speed, nothing is recorded yet.</p>';
     return h+`<div class="go">${main('to2','Choose a move')}${X.kind==='own'?act('recTheme','Record it again'):''}</div>`}
   return X.kind==='own'?h+`<div class="go">${main('recTheme','Record my tune')}</div>`:h},
 2(){const used=X.parts.map(p=>p.move);let h=`<h2 class="t">Pick one move</h2><p class="lead">One thing changes, the rest stays.</p><div class="pick3">${Object.entries(MOVES).map(([k,m])=>`<button type="button" class="pre" data-move="${k}" aria-pressed="${X.move===k}"${used.includes(k)?' disabled':''}><b>${m.name}${used.includes(k)?' (done)':''}</b><span>${m.say}</span></button>`).join('')}</div>`;
   if(!X.move)return h;const d=demoId(),a=ready(d,'',4),b=ready(d,X.move,4),r=range(a,b);
-  h+=`<p class="desc">${MOVES[X.move].from}</p>`+blk('Example: '+TUNES[d].name,'as it is',roll('d0',a,r))+blk('Example: '+MOVES[X.move].name,'the second time',roll('d1',b,r),pb('demo','Hear both'));
+  h+=`<p class="desc">${MOVES[X.move].from}</p><p class="note"><b>This is only an example. You don’t play it.</b> Next, you do the same thing to ${X.kind==='own'?'your own tune':TUNES[X.kind].name}, with its own speed, rhythm and left hand.</p>`+blk('Example: '+TUNES[d].name,X.kind==='own'&&exampleK()!==1?'as it is, at your tune’s speed':'as it is',roll('d0',a,r))+blk('Example: '+MOVES[X.move].name,'the second time',roll('d1',b,r),pb('demo','Hear both'));
   return h+`<div class="go">${main('to3','My turn')}</div>`},
 3(){const T=X.theme,ts=X.tries.filter(t=>t.move===X.move),r=range(T,...ts),m=MOVES[X.move];
-  let h=`<h2 class="t">Your turn: ${m.name}</h2><p class="lead">${m.say} Look for it first, as long as you like. Only what you play after Record is recorded.</p>`+blk(themeName(),secs(T),roll('t',T,r),pb('theme','Listen'));
+  let h=`<h2 class="t">Your turn: ${m.name}</h2><p class="lead">${m.say} Do it to the tune below, at its own speed. Look for it first, as long as you like. Only what you play after Record is recorded.</p>`+blk(themeName(),secs(T),roll('t',T,r),pb('theme','Listen'));
   h+=armed==='try'?recording('Play your version.'):`<div class="go">${ts.length?act('recTry','Record another try'):main('recTry','Record a try')}${ts.length?main('to4','Next: play both in one go'):''}</div>`;
   [...ts].reverse().forEach((t,i)=>{const n=ts.length-i,on=t.at===X.pick;h+=`<div class="try"><div class="rh"><b>Try ${n}${on?', chosen':''}</b><span>${secs(t)}</span></div>${roll('y'+t.at,t,r)}<ul class="facts">${facts(T,t).map(x=>`<li>${x}</li>`).join('')}</ul><div class="row">${pb('y'+t.at,'Listen')}${pb('b'+t.at,'Tune, then this')}${on?'':`<button type="button" class="btn" data-pick="${t.at}">Choose this one</button>`}</div></div>`});
   if(ts.length)h+='<p class="desc">These lines only say what changed. Whether it’s good is for your ears. The last 3 tries stay here.</p>';return h},
@@ -350,7 +474,7 @@ function render(){if(!can(X.step))X.step=X.theme?2:1;
   $('kept').innerHTML=kept.length?kept.map(k=>`<div><b>${esc(k.name)}</b><span>${k.sub}, ${secs(k.take)}</span><div class="acts">${pb('k'+k.id,'Listen')}<button type="button" class="btn" data-kmidi="${k.id}">MIDI</button><button type="button" class="btn" data-ktheme="${k.id}">Use this tune</button><button type="button" class="btn" data-kdel="${k.id}">Delete</button></div></div>`).join(''):'<p class="desc" style="margin:0">What you keep lands here. Try to end every session with one.</p>';
   $('vol').value=S.vol;$('volV').textContent=S.vol+'%';$('slow').checked=S.slow;$('split').innerHTML=[['auto','Auto'],['59',reg(59)],['64',reg(64)],['67',reg(67)]].map(([v,l])=>`<option value="${v}">${l}</option>`).join('');$('split').value=S.split;
   $('nEn').setAttribute('aria-pressed',String(!S.fr));$('nFr').setAttribute('aria-pressed',String(S.fr));marks()}
-function go(s){stopPlay();armed=rec=null;sure=null;say('');X.step=s;store();render();window.scrollTo(0,0)}
+function go(s){stopPlay();armed=rec=null;sure=null;anchor=null;say('');X.step=s;store();render();window.scrollTo(0,0)}
 
 function saveMidi(t,name){if(framed){say('Saving MIDI doesn’t work inside the claude.ai preview. Open the page in Chrome.');return}
   const tps=960,pre=[0,0xFF,0x51,3,7,0xA1,0x20];
@@ -361,7 +485,7 @@ function saveMidi(t,name){if(framed){say('Saving MIDI doesn’t work inside the 
 /* ===== controls ===== */
 const ACT={
  recTheme(){if(mayDrop('rec'))arm('theme')},recTry(){arm('try')},recChain(){arm('chain')},done(){finish()},
- to2(){go(2)},to3(){go(3)},to4(){go(4)},
+ allBars(){if(!X.sel){anchor=null;render();return}if(mayDrop('trim'))trim(0,barsOf(X.full).length-1)},to2(){go(2)},to3(){go(3)},to4(){go(4)},
  keep(){const p=chainParts(),at=new Date(),hm=String(at.getHours()).padStart(2,'0')+'.'+String(at.getMinutes()).padStart(2,'0');stopPlay();
    const k={id:Date.now(),name:$('name').value.trim()||`${themeName()} ${hm}`,sub:p.slice(1).map(x=>x.name).join(' + '),theme:X.theme,kind:X.kind,take:X.chain||join(p.map(x=>x.take))};
    kept.unshift(k);X.kept=k.id;if(!store()){kept.shift();X.kept=null;return}render();say('Kept.')},
@@ -371,12 +495,13 @@ const ACT={
 document.addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;if(e.detail)x.blur();const d=x.dataset;
   if(d.act)return ACT[d.act]();
   if(d.step)return go(+d.step);
+  if(d.bar){const i=+d.bar;if(anchor==null){if(!mayDrop('trim'))return;stopPlay();say('');anchor=i;render()}else{const a=anchor;anchor=null;trim(Math.min(a,i),Math.max(a,i))}document.querySelector(`[data-bar="${i}"]`)?.focus({preventScroll:true});return}
   if(d.kind){if(d.kind===X.kind)return;if(!mayDrop(d.kind))return;stopPlay();armed=rec=null;newSession(d.kind,d.kind==='own'?null:ready(d.kind));say('');store();render();return}
   if(d.move){stopPlay();if(d.move!==X.move){X.move=d.move;const l=X.tries.filter(t=>t.move===d.move).pop();X.pick=l?l.at:null;X.chain=null;X.kept=null}store();render();return}
   if(d.pick){X.pick=+d.pick;X.chain=null;X.kept=null;store();stopPlay();render();return}
   if(d.play){if(armed)return say('Finish recording first.');const k=d.play,t=X.tries.find(t=>k.slice(1)===String(t.at)),isR=X.theme&&!!X.theme.ready;
-    if(k==='theme')play(k,[{id:'t',take:X.theme}],isR);
-    else if(k==='demo')play(k,[{id:'d0',take:ready(demoId(),'',4)},{id:'d1',take:ready(demoId(),X.move,4)}],true);
+    if(k==='theme'){const B=X.step===1&&X.kind==='own'&&barsOf(X.full);play(k,[B&&X.sel?{id:'full',take:X.theme,p0:B[X.sel[0]].a/X.full.len,p1:B[X.sel[1]].b/X.full.len}:{id:X.step===1&&X.kind==='own'?'full':'t',take:X.theme}],isR)}
+    else if(k==='demo')play(k,[{id:'d0',take:ready(demoId(),'',4)},{id:'d1',take:ready(demoId(),X.move,4)}],true,X.kind==='own'?exampleK():1);
     else if(k==='parts')play(k,chainParts());else if(k==='chain')play(k,[{id:'ch',take:X.chain}]);
     else if(k[0]==='y'&&t)play(k,[{id:k,take:t}]);else if(k[0]==='b'&&t)play(k,[{id:'t',take:X.theme},{id:'y'+t.at,take:t}]);
     else if(k[0]==='k'){const q=kept.find(q=>'k'+q.id===k);if(q)play(k,[{id:'-',take:q.take}])}return}
@@ -388,7 +513,7 @@ document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat||/INPUT|SE
 document.addEventListener('pointerdown',()=>{audio();const h=$('help');if(h.dataset.k==='click'){h.hidden=true;h.dataset.k=''}});
 $('vol').oninput=e=>{S.vol=+e.target.value;$('volV').textContent=S.vol+'%';save()};
 $('slow').onchange=e=>{S.slow=e.target.checked;stopPlay();save()};
-$('split').onchange=e=>{S.split=e.target.value;save();[X.theme,...X.tries,...X.parts.map(p=>p.take),X.chain].forEach(setHands);store();render()};
+$('split').onchange=e=>{S.split=e.target.value;save();[X.full,X.theme,...X.tries,...X.parts.map(p=>p.take),X.chain].forEach(setHands);if(X.sel){const n=barsOf(X.full)?.length||0;if(X.sel[1]>=n){X.full=X.theme;X.sel=null}}anchor=null;store();render()};
 $('outSel').onchange=e=>{stopPlay();S.out=e.target.value;save();fillPorts()};
 $('inSel').onchange=e=>{S.inId=e.target.value;save();if(midi)scan()};
 $('midiBtn').onclick=connect;
@@ -396,7 +521,7 @@ const lang=f=>{S.fr=f;save();labelKb();render()};$('nEn').onclick=()=>lang(false
 
 buildKb();setSpell();render();fillPorts();setMidi('idle');requestAnimationFrame(frame);
 if(navigator.requestMIDIAccess&&!framed)connect();
-window.__st={ready,facts,join,noteOn,noteOff,onMsg,audio,finish,get X(){return X},get kept(){return kept},get PB(){return PB},get ac(){return ac},get rec(){return rec}};
+window.__st={barsOf,exampleK,handsLow,ready,facts,join,noteOn,noteOff,onMsg,audio,finish,get X(){return X},get kept(){return kept},get PB(){return PB},get ac(){return ac},get rec(){return rec}};
 })();
 </script>
 </body>
