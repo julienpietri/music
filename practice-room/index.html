@@ -93,8 +93,11 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
 
 .map{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}.map:empty{display:none}
 @media (max-width:640px){.map{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.map div{border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--soft);font-size:14px}.map div b{color:var(--text);font-size:17px}.map span{display:block}.map u{text-decoration-color:var(--echo);text-underline-offset:3px;text-decoration-thickness:2px}
+.map>button{text-align:left;background:none;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--soft);font-size:14px}.map b{color:var(--text);font-size:17px}.map span{display:block}.map u{text-decoration-color:var(--echo);text-underline-offset:3px;text-decoration-thickness:2px}
 .map .now{border-color:var(--text);background:var(--card2)}.map p{grid-column:1/-1;margin:0}
+
+.map .off{opacity:.5}.map>button[aria-pressed=true]{border-color:var(--echo)}.map>button.now{border-color:var(--text)}
+.lnk{border:0;background:none;color:var(--text);text-decoration:underline;padding:6px 4px;min-height:32px}
 </style>
 </head>
 <body>
@@ -125,7 +128,7 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
   <div class="stack">
     <section class="card" aria-labelledby="hE"><h2 id="hE">Exercises</h2><div class="grid" id="grid"></div><p class="desc" style="margin-bottom:0">The number is your best clean speed with both hands. Practised today: <span id="min"></span>.</p></section>
     <section class="card" aria-labelledby="hS"><h2 id="hS">Settings</h2>
-      <div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="auto"> Start the next round by itself</label></div>
+      <div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="auto"> Play the exercise again by itself</label></div>
       <div class="row"><span class="lb">Key</span><select id="key" aria-label="Key"></select></div>
       <div class="row"><span class="lb">Volume</span><div class="range"><input id="vol" type="range" min="30" max="130" step="5" aria-label="Volume"><span class="val" id="volV"></span></div></div>
       <div class="row"><span class="lb">Plays on</span><select id="outSel" aria-label="Plays on"></select></div>
@@ -136,7 +139,7 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
 </main>
 </div>
 <section class="kbwrap" aria-label="Keyboard"><div class="wrap" style="overflow-x:auto"><div id="kb" class="kb"></div></div></section>
-<div class="wrap"><footer style="padding-top:14px">Test version 5. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
+<div class="wrap"><footer style="padding-top:14px">Test version 6. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
 <script>
 (()=>{
 'use strict';
@@ -315,7 +318,9 @@ const RH={
 const STEPS={a:{n:'One key each',d:'Only the rhythm. One key per hand.'},b:{n:'Real notes',d:'Same rhythm, now each hand moves.'},c:{n:'Moving chords',d:'Four chords, two bars each. Keep the rhythm through the changes.'}};
 const KEYS4=[[0,'m',9],[3,'m',0],[5,'m',2],[-5,'m',4]];
 const BARS=8,LEAD=2;
-const exo=id=>{const q=RH[id.slice(0,2)],s=id[2];return{id,s,...q,chord:b=>s==='c'?(b>>1)%4:0,bar(b){const i=this.chord(b),k=+S.key;return s==='a'?{L:Array(q.l).fill(45+k),R:Array(q.r).fill(64+k)}:{L:q.L[i].map(x=>x+k),R:q.R[i].map(x=>x+k)}}}};
+/* which of the four chords to practise; all of them unless some are picked */
+const picks=()=>{const a=Array.isArray(S.sel)?[0,1,2,3].filter(i=>S.sel.includes(i)):[];return a.length?a:[0,1,2,3]};
+const exo=id=>{const q=RH[id.slice(0,2)],s=id[2],Q=picks();return{id,s,Q,part:s==='c'&&Q.length<4,...q,chord:b=>s==='c'?Q[(b>>1)%Q.length]:0,bar(b){return this.on(this.chord(b))},on(i){const k=+S.key;return s==='a'?{L:Array(q.l).fill(45+k),R:Array(q.r).fill(64+k)}:{L:q.L[i].map(x=>x+k),R:q.R[i].map(x=>x+k)}}}};
 /* the bar as one shared rhythm: both, right, left, right */
 function slots(l,r){const m=new Map();for(let i=0;i<l;i++)m.set((i*r),{p:i/l,L:i});for(let i=0;i<r;i++){const k=i*l,o=m.get(k)||{p:i/r};o.R=i;m.set(k,o)}return[...m.entries()].sort((a,b)=>a[0]-b[0]).map(x=>x[1])}
 const word=s=>s.L!=null&&s.R!=null?'both':s.L!=null?'left':'right';
@@ -387,7 +392,7 @@ function judge(E,mode,T,raw,start){
   let w=null,apart=false;for(const h of['L','R'])for(let i=mode==='B'?1:0;i<(h==='L'?E.l:E.r);i++){const a=got.filter(x=>x.h===h&&x.i===i).map(x=>x.d);if(a.length<4)continue;const m=avg(a),se=Math.sqrt(avg(a.map(x=>(x-m)**2))/a.length);if(Math.abs(m)>Math.max(.022,tol*.75,2.5*se)&&(!w||Math.abs(m)>Math.abs(w.m)))w={h,i,m}}
   const ord=['1st','2nd','3rd','4th'];if(w)f.push(`Your ${ord[w.i]} ${w.h==='L'?'left':'right'}-hand note comes ${w.m<0?'too early':'too late'}, by ${Math.round(Math.abs(w.m)*1000)} thousandths of a second.`);
   if(mode==='B'){const lr=[];for(let b=0;b<BARS;b++){const a=got.find(x=>x.b===b&&x.h==='L'&&!x.i),c=got.find(x=>x.b===b&&x.h==='R'&&!x.i);if(a&&c)lr.push(a.d-c.d)}const m=avg(lr.map(Math.abs)),d=avg(lr);apart=m>.05;if(m>.04)f.push('The “both” isn’t together'+(Math.abs(d)>m*.6?`: your ${d>0?'right':'left'} hand lands first.`:'.'));
-    if(E.s==='c'){const ch=avg([1,3,5].map(b=>Ts[b])),ot=avg([0,2,4,6].map(b=>Ts[b]));if(ch>ot*1.1)f.push('You slow down before the chord changes.')}
+    if(E.s==='c'&&E.Q.length>1){const ch=avg([1,3,5].map(b=>Ts[b])),ot=avg([0,2,4,6].map(b=>Ts[b]));if(ch>ot*1.1)f.push('You slow down before the chord changes.')}
     const a=avg(Ts.slice(0,3)),z=avg(Ts.slice(4,7));if(z<a*.88)f.push('You speed up along the way.');else if(z>a*1.14)f.push('You slow down along the way.')}
   const clean=bad<=Math.max(1,need*.04)&&err<=tol&&!apart&&!(w&&Math.abs(w.m)>tol),near=bad<=need*.12&&err<=tol*1.7;
   return{grade:clean?'c':near?'n':'m',slow,f,err,tol,spots,miss,wrong,extra,real,need,anchor}}
@@ -417,7 +422,7 @@ function start(mode,keep){stop();audio();wait=0;if(!keep)res=null;const E=exo(S.
   P={mode,E,T,t0,t1:t0+n*T,list,i:0,d:outDev(),off:[],voices:[],used:new Set(),sent:[],timers:[],notes:[],end:mode==='H'?t0+BARS*T+.3:mode==='B'?0:t0+(n+BARS)*T+.35,said:'',on:false,early:0,other:0};setBar(0);render()}
 function stop(){wait=0;if(!P)return;const p=P;P=null;p.timers.forEach(clearTimeout);for(const n in kels)keyEl(n,'echo',false);if(p.d){const at=performance.now()+140;try{for(const n of p.used)p.d.send([0x80,n,0],at)}catch(e){}}else p.voices.forEach(v=>{try{v.stop(ac.currentTime)}catch(e){}})}
 function tick(){if(!ac)return;const now=ac.currentTime;
-  if(wait&&!P){const s=Math.ceil(wait-now);if(now>=wait){start(S.mode,S.mode==='B');return}const e=$('cd');if(e)e.textContent=S.mode==='B'?'':`Next round in ${s}. The space bar stops it.`;return}
+  if(wait&&!P){const s=Math.ceil(wait-now);if(now>=wait){start(S.mode,S.mode==='B');return}const e=$('cd');if(e)e.textContent=S.mode==='B'?'':`Again in ${s}. The space bar stops it.`;return}
   if(!P)return;const p=P,ahead=now+.12;
   while(p.i<p.list.length&&p.list[p.i].t<ahead){const e=p.list[p.i++],at=Math.max(now,e.t),v=Math.max(1,Math.min(127,Math.round(e.v*S.vol/100)));
     if(p.d){try{sendAt(p.d,[0x90,e.n,v],at);p.off.push({n:e.n,at:at+e.d});p.used.add(e.n)}catch(x){}}else p.voices.push(voice(e.n,v,at,e.d));p.sent.push({n:e.n,at});
@@ -429,7 +434,7 @@ function tick(){if(!ac)return;const now=ac.currentTime;
   const lt=p.notes.length?p.notes[p.notes.length-1].t:p.t1;
   if(p.end?now>p.end:p.mode==='B'&&now-lt>(p.E.s==='c'?7:Math.max(3,p.T*1.5)))finish()}
 setInterval(tick,20);
-const chName=(E,b)=>{const q=CHORDS[E.chord(b)];return pcName(q[0]+ +S.key)+q[1]};
+const cName=i=>pcName(CHORDS[i][0]+ +S.key)+CHORDS[i][1],chName=(E,b)=>cName(E.chord(b));
 /* stops, restarts and other positions go first: they matter more than thousandths of a second */
 function path(r,p,K){const E=p.E,f=[],F=p.F;
   if(K.stops.length){const by=E.s==='c'?[...new Set(K.stops.map(x=>chName(E,x.b)))]:K.stops.map(x=>'bar '+(x.b+1));f.push(`You stopped before ${by.length>1?by.slice(0,-1).join(', ')+' and '+by[by.length-1]:by[0]}, ${Math.max(...K.stops.map(x=>x.s)).toFixed(1)} s at most.`)}
@@ -444,6 +449,7 @@ function finish(){const p=P,now=ac.currentTime;stop();if(p.mode==='H'){render();
   if(K)path(r,p,K);
   last={p,notes:p.notes.map(x=>({n:x.n,v:x.v,t:x.t,off:x.off??now}))};
   if(DAY.d!==today())DAY={d:today(),s:0};DAY.s+=now-p.t0;
+  if(p.E.part){r.sp='Only some of the chords, so this doesn’t count towards your best speed.';res=r;if(S.auto)wait=now+(p.mode==='B'?1.2:6);store();render();return}
   const v0=g.v,goal=p.E.goal,ok=r.grade==='c'&&!r.slow;g.log=[...g.log,ok?'c':r.grade==='m'?'m':'n'].slice(-10);
   /* on your own you set the pace: a clean round faster than asked counts at the speed you really played */
   const own=p.mode==='B'&&ok?Math.min(90,Math.round(60/r.real)):0,jump=own>g.v;
@@ -463,7 +469,7 @@ function drawDia(){const E=exo(S.ex),x=E.bar(curBar),y={R:66,L:134};let h='';
   for(const hd of['R','L']){h+=`<i class="ln" style="top:${y[hd]}px"></i><span class="hn" style="top:${y[hd]+(hd==='R'?-54:32)}px">${hd==='R'?'Right':'Left'} hand</span>`;x[hd].forEach((n,i)=>h+=`<span class="n" data-d="${hd}${i}" style="left:${X(i/x[hd].length)}%;top:${y[hd]}px">${pcName(n)}</span>`);h+=`<span class="n ghost" style="left:${X(1)}%;top:${y[hd]}px"></span>`}
   if(res&&res.spots)for(const s of res.spots)for(const hd of['R','L'])if(s[hd]!=null)h+=`<i class="got" style="left:${X(s.p+s[hd])}%;top:${y[hd]+(hd==='R'?-32:32)}px"></i>`;
   if(E.s==='c'){const k=+S.key,c=i=>{const q=CHORDS[E.chord(i)];return pcName(q[0]+k)+q[1]};h+=`<span class="chd"><b>${c(curBar)}</b>${curBar<BARS-1&&c(curBar+1)!==c(curBar)?' next '+c(curBar+1):''}</span>`}
-  $('map').innerHTML=E.s==='c'?[0,2,4,6].map(b=>{const u=a=>a.filter((n,i)=>a.indexOf(n)===i),r=u(E.bar(b).R).sort((p,q)=>p-q),o=u(E.bar((b+6)%8).R),st=r.filter(n=>o.includes(n));return`<div class="${b===(curBar&~1)?'now':''}"><b>${chName(E,b)}</b><span>Right: ${r.map(n=>st.includes(n)?`<u>${reg(n)}</u>`:reg(n)).join(' ')}</span><span>Left: ${u(E.bar(b).L).map(reg).join(' ')}</span></div>`}).join('')+'<p class="desc">Underlined: the key stays from the chord before. Move only the others.</p>':'';
+  $('map').innerHTML=E.s==='c'?[0,1,2,3].map(i=>{const u=a=>a.filter((n,k)=>a.indexOf(n)===k),at=E.Q.indexOf(i),on=at>=0,r=u(E.on(i).R).sort((p,q)=>p-q),o=on&&E.Q.length>1?E.on(E.Q[(at+E.Q.length-1)%E.Q.length]).R:[];return`<button type="button" data-ch="${i}" aria-pressed="${E.part&&on}" class="${i===E.chord(curBar)?'now':''}${on?'':' off'}"><b>${cName(i)}</b><span>Right: ${r.map(n=>o.includes(n)?`<u>${reg(n)}</u>`:reg(n)).join(' ')}</span><span>Left: ${u(E.on(i).L).map(reg).join(' ')}</span></button>`}).join('')+`<p class="desc">${E.part?(E.Q.length===1?`Only ${cName(E.Q[0])}, 8 bars. Tap another chord to practise the change between them.`:`Only ${E.Q.map(cName).join(' and ')}. Tap a chord to add it or take it out.`)+' <button type="button" class="lnk" data-ch="all">All four</button>':'Tap a chord to stay on it. Underlined: the key stays from the chord before.'}</p>`:'';
   $('dia').innerHTML=h;for(const n in kels)keyEl(n,'want',x.L.includes(+n)||x.R.includes(+n))}
 function dot(h,i,cls){const e=document.querySelector(`[data-d="${h}${i}"]`);if(e){e.classList.add(cls);setTimeout(()=>e.classList.remove(cls),170)}
   const q=slots(exo(S.ex).l,exo(S.ex).r).findIndex(s=>s[h]===i),w=$('say').children[q];if(w){w.classList.add('on');setTimeout(()=>w.classList.remove('on'),220)}}
@@ -483,7 +489,7 @@ function status(){const e=$('st');
   const h=S.mode==='L'?'left':'right',o=S.mode==='L'?'right':'left';
   e.innerHTML=S.mode==='B'?'<h3>You play both hands, alone.</h3><ul><li>Press Start. The app stays silent and waits for your first two keys.</li></ul>':`<h3>You play the ${h} hand, the app plays the ${o}.</h3><ul><li>Press Start and wait: 2, 1, Go.</li></ul>`}
 function render(){const E=exo(S.ex),g=pg();spell=[MIX,FLAT,FLAT,SHARP][KEYS4.findIndex(k=>k[0]===+S.key)]||MIX;labelKb();
-  $('ti').textContent=`${E.l} against ${E.r}: ${STEPS[E.s].n.toLowerCase()}`;$('ld').textContent=`Left hand plays ${E.l}, right hand plays ${E.r}, in the same time. ${STEPS[E.s].d}`;
+  $('ti').textContent=`${E.l} against ${E.r}: ${STEPS[E.s].n.toLowerCase()}`;$('ld').textContent=`Left hand plays ${E.l}, right hand plays ${E.r}, in the same time. ${E.part?'Two bars on each chord you picked.':STEPS[E.s].d}`;
   $('say').innerHTML=slots(E.l,E.r).map(s=>`<span>${word(s)}</span>`).join(' ');
   $('modes').innerHTML=[['L','1. Left, app plays right'],['R','2. Right, app plays left'],['B','3. Both, on your own']].map(([k,n])=>`<button type="button" data-mode="${k}" aria-pressed="${S.mode===k}">${n}</button>`).join('');
   $('bGo').textContent=P&&P.mode!=='H'||wait?'Stop':'Start';$('bHear').textContent=P&&P.mode==='H'?'Stop':'Hear it';
@@ -504,7 +510,7 @@ const halt=()=>{stop();res=null;curBar=0};
 $('bGo').onclick=()=>{if(P&&P.mode!=='H'||wait){halt();render()}else start(S.mode)};
 $('bHear').onclick=()=>{if(P&&P.mode==='H'){halt();render()}else start('H')};
 const nud=d=>{const g=pg();halt();g.v=Math.max(6,Math.min(90,g.v+d));g.hold=true;store();render()};$('sDn').onclick=()=>nud(-2);$('sUp').onclick=()=>nud(2);
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(e.detail)b.blur();if(b.dataset.ex){halt();S.ex=b.dataset.ex;save();render();window.scrollTo(0,0)}else if(b.dataset.mode){halt();S.mode=b.dataset.mode;save();render()}});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(e.detail)b.blur();if(b.dataset.ch){halt();const c=b.dataset.ch;if(c==='all')S.sel=null;else{const i=+c,a=picks();S.sel=a.length===4?[i]:a.includes(i)?a.filter(x=>x!==i):[...a,i];if(!S.sel.length||S.sel.length===4)S.sel=null}save();render()}else if(b.dataset.ex){halt();S.ex=b.dataset.ex;S.sel=null;save();render();window.scrollTo(0,0)}else if(b.dataset.mode){halt();S.mode=b.dataset.mode;save();render()}});
 document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat||/INPUT|SELECT|BUTTON/.test(e.target.tagName))return;e.preventDefault();$('bGo').click()});
 document.addEventListener('pointerdown',()=>{audio();const h=$('help');if(h.dataset.k==='click'){h.hidden=true;h.dataset.k=''}});
 $('auto').onchange=e=>{S.auto=e.target.checked;if(!S.auto)wait=0;save();render()};
