@@ -171,9 +171,10 @@ canvas{height:150px}
     </section>
     <section class="card" aria-labelledby="hNext" id="nextCard" hidden>
       <h2 id="hNext">Next part</h2>
-      <p class="desc" style="margin-top:0">Your left hand stays exactly as you played it. The right hand is new. Pick one and listen.</p>
+      <p class="desc" style="margin-top:0">The first row keeps your left hand and makes the music busier. The second row changes more. Pick one and listen.</p>
       <div class="presets" id="kinds"></div>
       <div class="row"><button class="btn pri" type="button" id="bBoth">Play my part, then this</button><button class="btn" type="button" id="bNew">Only the new part</button><button class="btn" type="button" id="bOther">Another version</button><button class="btn" type="button" id="bBackV">Previous version</button></div>
+      <div class="row" id="hRow"><span class="lb">Height</span><div class="seg" role="group" aria-label="Height of the new part"><button type="button" data-ht="-1">Lower</button><button type="button" data-ht="0">Normal</button><button type="button" data-ht="1">Higher</button></div></div>
       <div class="bars" id="nbars"></div>
       <div class="row" id="edit"><span id="edTxt"></span><button class="btn" type="button" id="bUp">Higher</button><button class="btn" type="button" id="bDown">Lower</button></div>
       <p class="desc" id="edWhy"></p>
@@ -268,7 +269,7 @@ function steps(ev){
     for(let k=0;k<K;k++){let best=i<=4?-pre[i]:-Infinity,bb=null;
       for(let j=Math.max(0,i-SK);j<i;j++){const d=ev[i].t-ev[j].t,skip=pre[i]-pre[j+1];
         for(let q=Math.max(0,k-3);q<=Math.min(K-1,k+3);q++){const u=(U[k]+U[q])/2,r=Math.round(d/u),dq=(k-q)*0.0488;
-          for(let m=Math.max(1,r-1);m<=r;m++){const er=(d-m*u)/u,v=sc[j][q]-skip-Math.min(1,18*er*er)-40*dq*dq-Math.min(2.5,0.22*(m-1));
+          for(let m=Math.max(1,r-1);m<=r;m++){const er=(d-m*u)/Math.max(u,0.2),v=sc[j][q]-skip-Math.min(1,18*er*er)-40*dq*dq-Math.min(2.5,0.22*(m-1));
             if(v>best){best=v;bb=[j,q,m]}}}}
       s[k]=best+ev[i].w;b[k]=bb}
     sc.push(s);bk.push(b)}
@@ -288,7 +289,7 @@ function evidence(G,low,pcs,rh,m){const d=new Float64Array(G),a=new Float64Array
   const bag=(x,y)=>{const s=new Set();for(let i=Math.max(0,x);i<Math.min(G,y);i++)for(const p of pcs[i])s.add(p);return s};
   for(let g=0;g<G;g++){
     if(low[g]<999){let mn=999;for(let i=g+1;i<Math.min(G,g+m);i++)mn=Math.min(mn,low[i]);a[g]=low[g]<mn?1:low[g]===mn?0.55:0}else if(rh[g])a[g]=0.1;
-    const A=bag(g-m,g),B=bag(g,g+m);if(A.size&&B.size){let both=0;for(const p of A)if(B.has(p))both++;nov[g]=1-both/(A.size+B.size-both)}
+    const A=bag(g-m,g),B=bag(g,g+m);if(A.size>1&&B.size>1){let both=0;for(const p of A)if(B.has(p))both++;nov[g]=1-both/(A.size+B.size-both)}
     d[g]=a[g]+0.5*nov[g]}
   return{d,a,nov}}
 /* Lay bars of m steps along the take. A bar of another length is allowed, but only when the notes really insist. */
@@ -376,38 +377,92 @@ function tuneLine(bs,info){let last=null;const t=bs.map(b=>{const x=b.mel.find(x
   let sh=0;const mx=Math.max(...u),mid=[...u].sort((a,b)=>a-b)[u.length>>1];while(mid+sh<76&&mx+sh+12<=93)sh+=12;while(mx+sh>96)sh-=12;return u.map(x=>x+sh)}
 /* the pedal is up at least once between the start of the last bar and this one */
 function pedalClean(bs,ped){if(!ped.some(p=>p[1]>=64))return bs.map(()=>true);return bs.map((b,i)=>{if(!i)return true;const a=bs[i-1].t0+0.15;let v=0;for(const p of ped)if(p[0]<=a)v=p[1];return v<64||ped.some(p=>p[0]>a&&p[0]<b.t0+0.25&&p[1]<64)})}
-function makeSpec(A,bs,kind,seed,ped){const info=barInfo(A,bs),sc=scaleOf(A.key),N=bs.length,H=Math.ceil(N/2),clean=pedalClean(bs,ped),tops=info.map(i=>i.top).filter(Boolean),top=tops.length?Math.max(...tops):60;
-  const mid=Math.max(74,Math.min(80,top+17)),com=drone(info,sc);
-  if(kind==='tune'){const l=tuneLine(bs,info);if(l)return{kind,seed,main:l,com}}
-  if(kind==='bell'){const fifth=(A.key.pc+7)%12,bad=info.filter(i=>clash(fifth,i.lh)).length,pc=bad<=N/2&&fifth!==com?fifth:drone(info,sc,com),d=near(pc,mid+2);
-    const main=line(info,sc,{seed,clean,avoid:d,lo:i=>i<H?Math.max(top+4,d-9):d+1,hi:i=>i<H?d-2:d+9,target:i=>i<H?d-5+1.5*Math.sin(i/H*6.28):d+3+4*Math.sin((i-H+1)/(N-H+1)*3.14)});
+function makeSpec(A,bs,kind,seed,ped,h=0){if(MORE[kind])return MORE[kind](A,bs,seed,ped,h);const sp=makeBusy(A,bs,kind,seed,ped,h);if(h)sp.h=h;if(kind==='steady'&&seed%3)sp.fig=seed%3;return sp}
+function makeBusy(A,bs,kind,seed,ped,h){const info=barInfo(A,bs),sc=scaleOf(A.key),N=bs.length,H=Math.ceil(N/2),clean=pedalClean(bs,ped),tops=info.map(i=>i.top).filter(Boolean),top=tops.length?Math.max(...tops):60;
+  const mid=Math.max(74,Math.min(80,top+17))+6*h,com=drone(info,sc);
+  if(kind==='tune'){const l=tuneLine(bs,info);if(l)return{kind,seed,main:l.map(n=>h<0&&n-12>top+2?n-12:h>0&&n+12<=96?n+12:n),com}}
+  if(kind==='bell'){const fifth=(A.key.pc+7)%12,bad=info.filter(i=>clash(fifth,i.lh)).length,pc=bad<=N/2&&fifth!==com?fifth:drone(info,sc,com);let d=near(pc,mid+2-6*h);if(h<0){d-=12;while(d<top+2)d+=12}else if(h>0)d=Math.min(d+12,near(pc,mid+6));
+    const main=h<0?line(info,sc,{seed,clean,avoid:d,lo:()=>d+1,hi:()=>d+10,target:i=>d+4+3.5*Math.sin(i/N*5.5)}):line(info,sc,{seed,clean,avoid:d,lo:i=>i<H?Math.max(top+4,d-9):d+1,hi:i=>i<H?d-2:d+9,target:i=>i<H?d-5+1.5*Math.sin(i/H*6.28):d+3+4*Math.sin((i-H+1)/(N-H+1)*3.14)});
     return{kind,seed,main,com,bell:d}}
-  const main=line(info,sc,{seed,clean,lo:()=>Math.max(top+8,mid-7),hi:()=>mid+9,target:i=>{const x=N>1?i/(N-1):0;return x<0.5?mid+0.5-4*Math.max(0,x-0.25)*4*0.8:mid+7*Math.sin(Math.min(1,(x-0.5)/0.4)*2.4)}});
+  const main=line(info,sc,{seed,clean,lo:()=>Math.max(top+(h<0?4:8),mid-7),hi:()=>mid+9,target:i=>{const x=N>1?i/(N-1):0;return x<0.5?mid+0.5-4*Math.max(0,x-0.25)*4*0.8:mid+7*Math.sin(Math.min(1,(x-0.5)/0.4)*2.4)}});
   return{kind,seed,main,com}}
 const splitOf=u=>Math.max(1,Math.min(4,Math.round(u/0.2)));
 /* turn the main notes into the real thing: quick notes, touch, pedal */
-function buildPart(A,bs,sp,ped){const info=barInfo(A,bs),N=bs.length,R=rnd(sp.seed+77),T0=bs[0].t0,END=bs[N-1].t1-T0,rh=[],q=splitOf(A.u),H=Math.ceil(N/2);
+function buildPart(A,bs,sp,ped){if(sp.kind==='calm'||sp.kind==='chords'||sp.kind==='swap')return buildMore(A,bs,sp,ped);const info=barInfo(A,bs),N=bs.length,R=rnd(sp.seed+77),T0=bs[0].t0,END=bs[N-1].t1-T0,rh=[],q=splitOf(A.u),H=Math.ceil(N/2);
   const rv=A.notes.filter(x=>x.hand==='rh').map(x=>x.v).sort((a,b)=>a-b),base=Math.max(48,Math.min(78,(rv.length?rv[rv.length>>1]:52)+8));
   const at=(b,s)=>A.time(b.a+s/q)-T0;
   bs.forEach((b,i)=>{const I=info[i],n=b.steps*q,M=sp.main[i],x=N>1?i/(N-1):0,arc=x<0.5?3*Math.sin(x*6.28):x<0.8?1+9*(x-0.5)/0.3:10-16*(x-0.8)/0.2;
     /* the notes in between */
     const under=[];for(let k=M-2;k>M-13&&under.length<2;k--)if(I.ch.includes(mod(k,12))&&k>I.top)under.push(k);
-    let rep=near(sp.com,M-6);if(rep>=M)rep-=12;if(M-rep<2||clash(rep,I.lh)||clash(rep,[M]))rep=under.find(k=>M-k>=3)??under[0]??M-12;if(rep<=I.top)rep=under[0]??rep;
+    let rep=near(sp.com,M-6);if(rep>=M)rep-=12;if(M-rep<2||clash(rep,I.lh)||clash(rep,[M]))rep=under.find(k=>M-k>=3)??under[0]??M-12;if(rep<=I.top)rep=under[0]??rep;if(rep<=I.top){for(let k=M+3;k<M+10;k++)if(I.ch.includes(mod(k,12))){rep=k;break}}
     const g=n%3===0?3:n%4===0?4:n%2===0?2:n,put=(s,k,v,oct)=>{const t=at(b,s)+(R()-0.5)*0.012;const nx=at(b,s+(sp.kind==='bell'&&i<H&&n>=6?2:1));rh.push({t:Math.max(0,t),n:k,v:Math.round(Math.max(18,Math.min(100,v+arc+(R()-0.5)*4))),d:Math.max(0.06,(nx-at(b,s))*0.93)});
       if(oct&&M-12>I.top-1)rh.push({t:Math.max(0,t+0.008),n:M-12,v:Math.round(Math.max(18,v+arc-12)),d:(at(b,n)-at(b,0))*0.6})};
     for(let s=0;s<n;s++){
       if(sp.kind==='tune'){const z=s%g;if(z===0)put(s,M,s?base-16:base);else{const o=(sp.seed%2)?[...under].reverse():under,k=o.length?o[(z-1)%o.length]:rep;put(s,k,base-25)}continue}
       const bell=sp.kind==='bell',alt=bell?(Math.abs(sp.bell-M)>1&&sp.bell!==M?sp.bell:rep):rep;
       if(bell&&i<H){if(s===0)put(0,M,base-4);else if(n<6||s%2===0)put(s,alt,base-24);continue}
-      const main=n%2?s%3===0:s%2===0;if(s===0)put(0,M,base,true);else put(s,main?M:alt,main?base-17:base-25)}});
+      const fg=n<4||bell?0:sp.fig||0;if(fg===2&&s===1)continue;const main=fg===1?(n%3===0?s%3===0:s%4===0||s%4===3):n%2?s%3===0:s%2===0;if(s===0)put(0,M,base,true);else put(s,main?M:alt,main?base-17:base-25)}});
   if(rh.length)rh[rh.length-1].d+=1.4;
   const lh=[];for(const b of bs)for(const x of b.notes)if(x.hand==='lh')lh.push({t:Math.max(0,x.on-T0),n:x.n,v:x.v,d:x.off-x.on,lh:true});
   if(lh.length){const t=Math.max(...lh.map(x=>x.t));for(const x of lh)if(x.t>t-0.06)x.d+=1.4}
+  return finishPart(A,bs,rh,lh,ped,T0,END,1,q)}
+function finishPart(A,bs,rh,lh,ped,T0,END,k,q){
   /* pedal: yours, or once a bar if you didn't use it */
   let pd=[];if(ped.some(p=>p[1]>=64)){let v=0;for(const p of ped){if(p[0]<T0)v=p[1];else if(p[0]<T0+END-0.3)pd.push([p[0]-T0,p[1]])}pd.unshift([0.02,v])}else bs.forEach((b,i)=>{if(i)pd.push([b.t0-T0-0.02,0]);pd.push([b.t0-T0+0.05,100])});
-  pd.push([END+1.5,0]);
+  pd.push([END+1.5,0]);if(k!==1){for(const x of rh.concat(lh)){x.t*=k;x.d*=k}for(const p of pd)p[0]*=k}
   const notes=[...rh,...lh].sort((a,b)=>a.t-b.t);for(const x of notes){const off=x.t+x.d;let v=0;for(const p of pd)if(p[0]<=off)v=p[1];let e=off;if(v>=64){const u=pd.find(p=>p[0]>off&&p[1]<64);if(u)e=u[0]}x.ring=Math.min(6,Math.max(x.d,e-x.t))}
-  return{notes,ped:pd,len:END,bars:bs.map(b=>({t0:b.t0-T0,t1:b.t1-T0})),q}}
+  return{notes,ped:pd,len:END*k,bars:bs.map(b=>({t0:(b.t0-T0)*k,t1:(b.t1-T0)*k})),q}}
+/* ===== parts that change more than the right hand ===== */
+/* chords that live in the key */
+function keyChords(key){const T=key.minor?[[0,'m'],[3,''],[5,'m'],[7,'m'],[8,''],[10,'']]:[[0,''],[2,'m'],[4,'m'],[5,''],[7,''],[9,'m']];return T.map(([i,t])=>{const root=(key.pc+i)%12;return{root,type:t,bass:root}})}
+const triad=c=>[0,c.type==='m'?3:4,7].map(i=>(c.root+i)%12);
+/* bars that share a chord form a group; the new chord changes where yours did */
+function groups(bs){const g=[];bs.forEach((b,i)=>{const l=g[g.length-1],k=b.chord?b.chord.root+b.chord.type:'';if(l&&l.k===k&&l.b.length<4)l.b.push(i);else g.push({k,b:[i]})});return g}
+/* how well a chord carries the melody that is played over it */
+function carries(c,ns){const t=triad(c);let s=0,w=0;for(const x of ns){const l=Math.min(2,Math.max(0.15,x.d));w+=l;s+=l*(t.includes(x.n%12)?0:clash(x.n,t)?3:1)}return w?s/w:0}
+const melIn=(bs,g)=>g.b.flatMap(i=>bs[i].notes.filter(x=>x.hand==='rh').map(x=>({n:x.n,d:x.off-x.on})));
+function newChords(A,bs,seed){const G=groups(bs),K=keyChords(A.key),R=rnd(seed*31+5),step=(a,b)=>{const d=mod(b-a,12);return Math.min(d,12-d)};let prev=null;const bk=[];
+  G.forEach((g,gi)=>{const o=bs[g.b[0]].chord,ns=melIn(bs,g),opc=o?chordPcs(o):[];const row=K.map(c=>{let s=2.2*carries(c,ns)+R()*(seed?Math.min(3,1.2+0.5*seed):0.2);const same=triad(c).filter(p=>opc.includes(p)).length;
+        if(o&&same===3)s+=gi===G.length-1?0:1.8;if(gi===0&&c.root===A.key.pc)s+=0.6;return{c,s}});
+    const b=row.map(x=>{if(!prev)return 0;let m=Infinity,bi=0;prev.forEach((y,j)=>{const d=step(y.c.root,x.c.root),t=d===0?1.9:d===5?0:d<=4?0.1:0.5;if(y.s+t<m){m=y.s+t;bi=j}});x.s+=m;return bi});bk.push(b);prev=row});
+  let k=prev.reduce((b,x,i)=>x.s<prev[b].s?i:b,0);const out=[];for(let i=G.length-1;i>=0;i--){out[i]=K[k];k=bk[i][k]}
+  const ch=[];G.forEach((g,i)=>g.b.forEach(j=>ch[j]={...out[i]}));return ch}
+/* your left-hand shape, moved to the notes of another chord */
+function reshape(ns,c,cap){const t=triad(c),u=[...new Set(ns.map(x=>x.n))].sort((a,b)=>a-b),m={};let last=-1;u.forEach((n,i)=>{let b=null;for(let k=n-7;k<=n+7;k++)if(k>last&&k>=33&&(k<cap||!i)&&(i?t.includes(mod(k,12)):mod(k,12)===c.root)&&(b==null||Math.abs(k-n)<Math.abs(b-n)))b=k;m[n]=b??n;last=m[n]});return m}
+const MORE={
+  calm(A,bs,seed,ped,h){const base=makeBusy(A,bs,'tune',0,ped,0),info=barInfo(A,bs),top=Math.max(60,...info.map(i=>i.top));let main;
+    if(seed===0&&base.kind==='tune')main=base.main.map(n=>{while(n-12>top+3)n-=12;return n});
+    else main=line(info,scaleOf(A.key),{seed,clean:pedalClean(bs,ped),lo:()=>top+4,hi:()=>top+19,target:i=>top+12-5*i/Math.max(1,bs.length-1)});
+    return{kind:'calm',seed,h,com:base.com,main:main.map(n=>h>0?n+12:h<0&&n-12>top?n-12:n)}},
+  chords(A,bs,seed){const t=tuneLine(bs,barInfo(A,bs))||bs.map(()=>72);return{kind:'chords',seed,main:t,com:0,ch:newChords(A,bs,seed)}},
+  swap(A,bs,seed,ped){const info=barInfo(A,bs),t=seed===0?tuneLine(bs,info):null,low=n=>{while(n>60)n-=12;while(n<49)n+=12;return n};
+    const main=(t||line(info,scaleOf(A.key),{seed,clean:pedalClean(bs,ped),lo:()=>49,hi:()=>60,target:i=>54+3*Math.sin(i/bs.length*5)})).map(low);return{kind:'swap',seed,main,com:0}}};
+function buildMore(A,bs,sp,ped){const T0=bs[0].t0,N=bs.length,END=bs[N-1].t1-T0,rh=[],lh=[],info=barInfo(A,bs),R=rnd(sp.seed+9),hum=v=>Math.round(Math.max(16,Math.min(100,v+(R()-0.5)*5)));
+  const med=h=>{const v=A.notes.filter(x=>x.hand===h).map(x=>x.v).sort((a,b)=>a-b);return v.length?v[v.length>>1]:50};
+  if(sp.kind==='chords')bs.forEach((b,i)=>{const L=b.notes.filter(x=>x.hand==='lh'),m=reshape(L,sp.ch[i],Math.min(99,...b.notes.filter(x=>x.hand==='rh').map(x=>x.n)));for(const x of b.notes){const o={t:Math.max(0,x.on-T0),n:x.hand==='lh'?m[x.n]:x.n,v:x.v,d:x.off-x.on};if(x.hand==='lh'){o.lh=true;lh.push(o)}else rh.push(o)}});
+  if(sp.kind==='swap'){const v=Math.max(50,med('rh'));let mn=999;for(const x of A.notes)if(x.hand==='lh')mn=Math.min(mn,x.n);let up=12;while(mn+up<62)up+=12;
+    bs.forEach((b,i)=>{const t=b.t0-T0,d=(b.t1-b.t0)*0.95,M=sp.main[i],c=b.chord,bass=c?c.bass:M%12;let k=M-3;while(mod(k,12)!==bass)k--;if(M-k>12)k+=12;if(k>=M)k=M-12;
+      lh.push({t:Math.max(0,t),n:k,v:hum(v-12),d,lh:true},{t:Math.max(0,t+0.01),n:M,v:hum(v+4),d,lh:true});
+      for(const x of b.notes)if(x.hand==='lh')rh.push({t:Math.max(0,x.on-T0),n:x.n+up,v:hum(Math.max(28,x.v-10)),d:x.off-x.on})})}
+  if(sp.kind==='calm'){const v=Math.max(38,med('rh')-10),bar=END/N,w=Math.max(1,Math.min(4,Math.round(1.9/bar)));
+    /* very short bars are taken in twos or more, but never across a chord change */
+    let i=0;while(i<N){let j=i+1;while(j<N&&j-i<w&&bs[j].chord&&bs[i].chord&&bs[j].chord.root===bs[i].chord.root&&bs[j].chord.bass===bs[i].chord.bass)j++;
+      const a=bs[i].t0-T0,z=bs[j-1].t1-T0,D=z-a,L=bs.slice(i,j).flatMap(b=>b.notes).filter(x=>x.hand==='lh').map(x=>x.n),M=sp.main[i];
+      if(L.length){const lo=Math.min(...L),rest=[...new Set(L)].filter(n=>n>lo&&n<M-1).sort((p,q)=>p-q).slice(0,2);lh.push({t:a,n:lo,v:hum(v-6),d:D*0.95,lh:true});
+        const mid=A.time(bs[i].a+Math.round((bs[j-1].b-bs[i].a)/3))-T0;rest.forEach((n,q)=>lh.push({t:mid+q*0.012,n,v:hum(v-16),d:(z-mid)*0.9,lh:true}))}
+      rh.push({t:a+0.012,n:M,v:hum(v+6),d:D*0.95});
+      /* every second time a quiet answer: the next melody note, or the same one an octave up */
+      if(D>1.4&&(i/w|0)%2===1){const nx=j<N?sp.main[j]:M+12,n=nx!==M&&info[i].ch.includes(nx%12)?nx:M+12;const t=A.time(bs[i].a+Math.round((bs[j-1].b-bs[i].a)*2/3))-T0;if(n<=96)rh.push({t,n,v:hum(v-8),d:(z-t)*0.95})}
+      i=j}}
+  for(const L of[rh,lh]){L.sort((a,b)=>a.t-b.t);if(L.length){const t=L[L.length-1].t;for(const x of L)if(x.t>t-0.06)x.d+=1.4}}
+  /* new harmony or a new bass needs its own pedal */
+  let pd=ped;if(sp.kind!=='chords'){pd=[];let k=null;bs.forEach(b=>{const c=b.chord?b.chord.root+'/'+b.chord.bass:'';if(sp.kind==='swap'||c!==k){pd.push([Math.max(0,b.t0-0.02),0],[b.t0+0.06,100])}k=c})}
+  return finishPart(A,bs,rh,lh,pd,T0,END,sp.kind==='calm'?1.2:1,splitOf(A.u))}
+/* next best chord of the key for this bar and the bars that share it */
+function nextChord(){const bs=partBars(),g=groups(bs).find(g=>g.b.includes(ed)),K=keyChords(A.key),ns=melIn(bs,g),c=P.ch[ed],o=K.map(c=>({c,s:carries(c,ns)})).sort((a,b)=>a.s-b.s).map(x=>x.c),i=o.findIndex(x=>x.root===c.root&&x.type===c.type),n=o[(i+1)%o.length];stopPlay();for(const j of g.b)P.ch[j]={...n};P.edited=true;renderNext();playPart(false,ed)}
+function whyChord(i,bs,sp){const c=sp.ch[i],t=triad(c),nm=chordName(c),o=bs[i].chord,x=bs[i].mel[0],out=[];if(x)out.push(t.includes(x.n%12)?`Your ${pcName(x.n)} is also in ${nm} (${t.map(pcName).join(' ')}), so it still fits.`:`Your ${pcName(x.n)} isn’t in ${nm} (${t.map(pcName).join(' ')}). It leans on the chord a little.`);
+  else out.push(`${nm} is ${t.map(pcName).join(' ')}.`);if(o){const cm=t.filter(p=>chordPcs(o).includes(p));out.push(cm.length===3?`It’s your own chord.`:cm.length?`It shares ${cm.map(pcName).join(' and ')} with your ${chordName(o)}, so the change is soft.`:`It shares nothing with your ${chordName(o)}, so the change is strong.`)}return out.join(' ')}
+
 
 /* ===== sound and MIDI (from Echo Partner) ===== */
 function voice(n,v,t,d,dest){const f=440*2**((n-69)/12),g=ac.createGain(),lp=ac.createBiquadFilter(),o1=ac.createOscillator(),o2=ac.createOscillator(),g2=ac.createGain();lp.type='lowpass';lp.frequency.setValueAtTime(Math.min(9000,f*8),t);lp.frequency.exponentialRampToValueAtTime(Math.max(240,f*1.3),t+1.4);o1.type='triangle';o2.type='sine';o1.frequency.value=f;o2.frequency.value=f*2;g2.gain.value=0.22;o1.connect(lp);o2.connect(g2);g2.connect(lp);lp.connect(g);g.connect(dest||master);const peak=0.04+0.2*(v/127);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+0.008);g.gain.setTargetAtTime(0.0001,t+0.01,1.1);o1.start(t);o2.start(t);const stop=at=>{g.gain.setTargetAtTime(0.0001,at,0.09);o1.stop(at+0.6);o2.stop(at+0.6)};if(d!=null)stop(t+Math.max(0.05,d));else{o1.stop(t+8);o2.stop(t+8)}return{stop}}
@@ -454,7 +509,7 @@ let takes=[],cur=null,A=null,anchor=null,tapping=false,P=null,seeds={},ed=0;
 try{takes=JSON.parse(localStorage.getItem('ig.takes')||'[]');if(!Array.isArray(takes))takes=[]}catch(e){}
 function store(){try{localStorage.setItem('ig.takes',JSON.stringify(takes));return true}catch(e){return false}}
 function addTake(t){takes.unshift(t);const tries=takes.filter(x=>!x.kept);for(const x of tries.slice(8))takes.splice(takes.indexOf(x),1);open(t);if(!store())say('Your browser is out of space for this page. Delete a few old tries.')}
-function open(t){stopPlay();cur=t;P=null;seeds={};ed=0;anchor=null;tapping=false;reread(false)}
+function open(t){stopPlay();cur=t;P=null;seeds={};heights={};for(const k in hist)delete hist[k];ed=0;anchor=null;tapping=false;reread(false)}
 function reread(reset){try{A=analyze(cur.notes,cur.fix)}catch(e){console.error(e);A=null;cur=null;status('Couldn’t read that one. Try again.');render();return}
   spell=spellFor(A.key);labelKb();const n=A.bars[A.bars.length-1].no;if(reset||!cur.sel)cur.sel=[1,n];cur.sel=[Math.min(cur.sel[0],n),Math.min(cur.sel[1],n)];anchor=null;P=null;sync();render()}
 /* what the Grow step will use: the chosen bars, with every note placed on its step */
@@ -561,8 +616,9 @@ document.addEventListener('click',e=>{const q=s=>e.target.closest(s);let x;
   if(x=q('[data-sp]')){setFix({split:x.dataset.sp});return}
   if(x=q('[data-even]')){S.even=x.dataset.even==='1';save();renderCtl();if(PB)playIdea();return}
   if(x=q('[data-kind]')){stopPlay();P=null;kind=x.dataset.kind;ed=0;renderNext();playPart(false);return}
+  if(x=q('[data-ht]')){stopPlay();heights[kind]=+x.dataset.ht;P=null;renderNext();playPart(false);return}
   if(x=q('[data-nb]')){ed=+x.dataset.nb;renderNext();document.querySelector(`[data-nb="${ed}"]`).focus({preventScroll:true});playPart(false,ed);return}
-  if(x=q('[data-po]')){stopPlay();const p=cur.parts[+x.dataset.po];cur.sel=[...p.sel];P=JSON.parse(JSON.stringify(p.spec));kind=P.kind;ed=0;sync();render();playPart(false);return}
+  if(x=q('[data-po]')){stopPlay();const p=cur.parts[+x.dataset.po];cur.sel=[...p.sel];P=JSON.parse(JSON.stringify(p.spec));fitPart(p);kind=P.kind;ed=0;sync();render();playPart(false);return}
   if(x=q('[data-pl]')){openLearn(cur.parts[+x.dataset.pl]);return}
   if(x=q('[data-pd]')){if(x.dataset.sure!=='1'){x.dataset.sure='1';x.textContent='Sure?';return}cur.parts.splice(+x.dataset.pd,1);store();renderNext();return}
   if(x=q('.bar')){const B=A.bars.find(b=>b.no===+x.dataset.no);
@@ -575,20 +631,26 @@ $('bReset').onclick=()=>{stopPlay();tapping=false;cur.fix={};reread(true);say(''
 $('bAll').onclick=()=>{stopPlay();anchor=null;cur.sel=[1,A.bars[A.bars.length-1].no];P=null;sync();render()};
 $('bPlay').onclick=()=>PB?stopPlay():playIdea();
 /* ===== next part: screen ===== */
-let kind='steady';
-const KINDS={steady:['Steady','Quick notes, one repeated note, the main note in octaves'],tune:['Your tune running','Your own melody, higher, running through your chords'],bell:['Bell','One high note keeps ringing, the line moves under it, then above']};
+let kind='steady',heights={};
+const partChord=(bs,sp,i)=>sp.ch?sp.ch[i]:bs[i].chord,barTitle=(bs,sp,i)=>sp.ch?chordName(sp.ch[i]):pcName(sp.main[i]);
+const KINDS={steady:['Steady','Quick notes, one repeated note, the main note in octaves'],tune:['Your tune running','Your own melody, higher, running through your chords'],bell:['Bell','One high note keeps ringing, the line moves under it, then above'],calm:['Calm','Slower, fewer notes, your melody with space around it'],chords:['New chords','Your own melody, as you played it, over different chords'],swap:['Hands swapped','Your left-hand pattern goes up high, the melody sings down low']};
 const partBars=()=>selBars().filter(b=>!b.pick);
 const sayP=t=>{$('fbP').textContent=t};
-function renderNext(){const bs=partBars();if(!bs.length)return;if(!P)P=makeSpec(A,bs,kind,seeds[kind]||0,cur.ped);const R=buildPart(A,bs,P,cur.ped),hasTune=A.notes.some(x=>x.hand==='rh');
-  $('kinds').innerHTML=Object.entries(KINDS).map(([k,[n,d]])=>`<button type="button" class="pre" data-kind="${k}" aria-pressed="${k===kind}"${k==='tune'&&!hasTune?' disabled':''}><b>${n}</b><span>${k==='tune'&&!hasTune?'Needs a melody in your part':d}</span></button>`).join('');
-  $('bBackV').disabled=!(seeds[kind]>0);
+function renderNext(){const bs=partBars();if(!bs.length)return;if(!P)P=makeSpec(A,bs,kind,seeds[kind]||0,cur.ped,heights[kind]||0);const R=buildPart(A,bs,P,cur.ped),hasTune=A.notes.some(x=>x.hand==='rh');
+  $('kinds').innerHTML=Object.entries(KINDS).map(([k,[n,d]])=>`<button type="button" class="pre" data-kind="${k}" aria-pressed="${k===kind}"${k==='tune'&&!hasTune||k==='chords'&&!hasTune?' disabled':''}><b>${n}</b><span>${k==='tune'&&!hasTune||k==='chords'&&!hasTune?'Needs a melody in your part':d}</span></button>`).join('');
+  $('bBackV').disabled=!(seeds[kind]>0);$('hRow').hidden=!!MORE[kind]&&kind!=='calm';document.querySelectorAll('[data-ht]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.ht===(P.h||0))));$('bUp').textContent=P.ch?'Another chord':'Higher';$('bDown').hidden=!!P.ch;
   const rn=R.notes.map(x=>x.n),lo=Math.min(...rn),hi=Math.max(...rn),y=n=>34+(hi-n)/Math.max(1,hi-lo)*64;ed=Math.min(ed,bs.length-1);
   $('nbars').innerHTML=bs.map((b,i)=>{const t=R.bars[i],W=t.t1-t.t0;let h='';for(const x of R.notes)if(x.t>=t.t0-0.02&&x.t<t.t1-0.02){const l=Math.max(0,(x.t-t.t0)/W*100);h+=`<i class="nt ${x.lh?'lh':'new'}" style="left:${l}%;width:${Math.max(2,Math.min(100-l,x.d/W*100-0.8))}%;top:${y(x.n)}px"></i>`}
-    return`<button type="button" class="bar in${i===ed?' sel':''}" data-nb="${i}" aria-pressed="${i===ed}" aria-label="New bar ${i+1}, ${chordName(b.chord)}, main note ${pcName(P.main[i])}"><span class="hd"><span class="ch">${pcName(P.main[i])}</span><span class="no">${chordName(b.chord)} · ${i+1}</span></span><span class="roll" style="margin-top:-18px">${h}</span></button>`}).join('');
-  $('edTxt').textContent=`Bar ${ed+1}: main note ${pcName(P.main[ed])}. Tap a bar to hear it, then move its note:`;$('edWhy').textContent=whyBar(ed,bs,P);
-  const ps=cur.parts||[];$('parts').innerHTML=ps.map((p,i)=>`<div class="item"><button type="button" class="pre" data-po="${i}"><b>${KINDS[p.spec.kind][0]}</b><span>${p.sel[0]===p.sel[1]?'Bar '+p.sel[0]:'Bars '+p.sel[0]+' to '+p.sel[1]}: ${p.spec.main.map(pcName).join(' ')}</span></button><button type="button" class="btn" data-pl="${i}">Learn</button><button type="button" class="del" data-pd="${i}" aria-label="Delete part">✕</button></div>`).join('')}
-function moveNote(d){const sc=scaleOf(A.key),ch=barInfo(A,partBars())[ed].ch;let n=P.main[ed]+d;while(!sc.includes(mod(n,12))&&!ch.includes(mod(n,12)))n+=d;if(n<60||n>98)return;stopPlay();P.main[ed]=n;P.edited=true;renderNext();playPart(false,ed)}
-function other(d){stopPlay();seeds[kind]=Math.max(0,(seeds[kind]||0)+d);P=null;ed=0;renderNext();sayP(kind==='tune'?'This one always uses your melody, so only the quick notes in between change.':'');playPart(false)}
+    return`<button type="button" class="bar in${i===ed?' sel':''}" data-nb="${i}" aria-pressed="${i===ed}" aria-label="New bar ${i+1}, ${chordName(partChord(bs,P,i))}, main note ${pcName(P.main[i])}"><span class="hd"><span class="ch">${barTitle(bs,P,i)}</span><span class="no">${P.ch?'was '+chordName(b.chord):chordName(b.chord)} · ${i+1}</span></span><span class="roll" style="margin-top:-18px">${h}</span></button>`}).join('');
+  $('edTxt').textContent=P.ch?`Bar ${ed+1}: ${chordName(P.ch[ed])}. Tap a bar to hear it, then try:`:`Bar ${ed+1}: main note ${pcName(P.main[ed])}. Tap a bar to hear it, then move its note:`;$('edWhy').textContent=whyBar(ed,bs,P);
+  const ps=cur.parts||[];$('parts').innerHTML=ps.map((p,i)=>`<div class="item"><button type="button" class="pre" data-po="${i}"><b>${KINDS[p.spec.kind][0]}</b><span>${p.sel[0]===p.sel[1]?'Bar '+p.sel[0]:'Bars '+p.sel[0]+' to '+p.sel[1]}: ${(p.spec.ch?p.spec.ch.map(chordName):p.spec.main.map(pcName)).join(' ')}</span></button><button type="button" class="btn" data-pl="${i}">Learn</button><button type="button" class="del" data-pd="${i}" aria-label="Delete part">✕</button></div>`).join('')}
+function moveNote(d){if(P.ch){nextChord();return}const sc=scaleOf(A.key),ch=barInfo(A,partBars())[ed].ch;let n=P.main[ed]+d;while(!sc.includes(mod(n,12))&&!ch.includes(mod(n,12)))n+=d;const[l0,h0]=P.kind==='swap'?[45,62]:[60,98];if(n<l0||n>h0)return;stopPlay();P.main[ed]=n;P.edited=true;renderNext();playPart(false,ed)}
+const hist={};
+/* another version must really differ, so skip the ones that come out the same */
+function other(d){stopPlay();const key=()=>JSON.stringify([P.main,P.ch]),was=key(),s0=seeds[kind]||0;let msg='';(hist[kind]=hist[kind]||[]);
+  if(d<0)seeds[kind]=hist[kind].pop()??Math.max(0,s0-1);else{let s=s0,ok=false;for(let i=0;i<25&&!ok;i++){s++;P=makeSpec(A,partBars(),kind,s,cur.ped,heights[kind]||0);ok=kind==='tune'||key()!==was}
+    if(ok){hist[kind].push(s0);seeds[kind]=s}else msg='Nothing else fits your melody well here. Tap a bar to change it by hand.'}
+  P=null;ed=0;renderNext();sayP(msg||(kind==='tune'?'This one always uses your melody, so only the quick notes in between change.':''));playPart(false)}
 function midiPart(){const all=selBars(),t0=all[0].t0,off=all[all.length-1].t1-t0,bs=partBars(),R=buildPart(A,bs,P,cur.ped),bpm=Math.max(40,Math.min(220,Math.round(60/A.u))),tps=480*bpm/60,us=Math.round(6e7/bpm);
   const pd=[];let v=0;for(const p of cur.ped){if(p[0]<t0)v=p[1];else if(p[0]<t0+off-0.06)pd.push({t:p[0]-t0,cc:64,val:p[1]})}pd.unshift({t:0,cc:64,val:v});pd.push({t:off-0.05,cc:64,val:0});for(const p of R.ped)pd.push({t:off+p[0],cc:64,val:p[1]});
   const tr=(L,nm)=>{const ns=[];for(const b of all)for(const x of b.notes)if((x.hand==='lh')===L)ns.push({t:Math.max(0,x.on-t0),n:x.n,v:x.v,d:Math.min(x.off-x.on,off-(x.on-t0)-0.01)});for(const x of R.notes)if(!!x.lh===L)ns.push({t:off+x.t,n:x.n,v:x.v,d:x.d});
@@ -600,22 +662,24 @@ $('bNew').onclick=()=>PB&&PB.btn==='bNew'?stopPlay():playPart(false);
 $('bOther').onclick=()=>other(1);$('bBackV').onclick=()=>other(-1);
 /* ===== learn: two bars at a time, one hand, the app waits for you and plays the other hand ===== */
 let LN=null;
-const samePart=(a,b)=>a.kind===b.kind&&a.main.join()===b.main.join()&&a.seed===b.seed;
+const samePart=(a,b)=>a.kind===b.kind&&JSON.stringify(a.ch)===JSON.stringify(b.ch)&&(a.h||0)===(b.h||0)&&a.main.join()===b.main.join()&&a.seed===b.seed;
 function keepPart(){cur.parts=cur.parts||[];let p=cur.parts.find(p=>samePart(p.spec,P)&&p.sel.join()===cur.sel.join());if(!p){p={sel:[...cur.sel],spec:JSON.parse(JSON.stringify(P))};cur.parts.push(p)}
   if(!cur.kept){cur.kept=true;cur.name=$('name').value.trim()||`${keyName(A.key)}, ${when(cur.at)}`;cur.idea=exportIdea()}return p}
 /* why a main note works, in plain words */
 const chordPcs=c=>{const t=CH.find(x=>x[0]===c.type);return(t?t[1]:[0]).map(i=>(c.root+i)%12)};
-function whyBar(i,bs,sp){const M=sp.main[i],c=bs[i].chord,nm=pcName(M),out=[];if(c){const nameC=pcName(c.root)+c.type,pcs=chordPcs(c),inC=pcs.includes(M%12);
+function whyBar(i,bs,sp){if(sp.ch)return whyChord(i,bs,sp);const M=sp.main[i],c=bs[i].chord,nm=pcName(M),out=[];if(c){const nameC=pcName(c.root)+c.type,pcs=chordPcs(c),inC=pcs.includes(M%12);
     out.push(inC?`${nm} belongs to ${nameC} (${pcs.map(pcName).join(' ')}), so it sounds settled.`:`${nm} isn’t in ${nameC} (${pcs.map(pcName).join(' ')}). That gives it a little pull.`)}
   if(i){const d=M-sp.main[i-1],a=Math.abs(d),dir=d>0?'up':'down',from=pcName(sp.main[i-1]);out.push(!d?`It stays on ${from}, so the ear gets time to settle.`:a<=2?`One small step ${dir} from ${from}, easy to sing.`:a<=4?`A small skip ${dir} from ${from}.`:`A jump ${dir} from ${from}: the ear notices it.`)}
   const mx=Math.max(...sp.main);if(M===mx&&sp.main.indexOf(mx)===i&&sp.main.length>3)out.push('It’s the highest point of the part, so play towards it.');
   if(i===bs.length-1&&c&&chordPcs(c).includes(M%12)&&i)out.push('Ending on a note of the chord lets it rest.');
   return out.join(' ')}
-function whyPart(bs,sp){if(sp.kind==='tune')return'The first note of each bar comes from your own melody. The quick notes under it are notes of your chord.';
+function whyPart(bs,sp){if(sp.kind==='calm')return'Same music, half the notes: one bass note, one soft chord, one melody note. After a busy part, space feels like something new.';if(sp.kind==='chords')return'Your melody doesn’t change, but each note means something else over a new chord. That’s why it sounds familiar and new at once.';if(sp.kind==='swap')return'Your pattern moves up where it sparkles and the melody moves down where it sounds warm. Same notes, other colour.';if(sp.kind==='tune')return'The first note of each bar comes from your own melody. The quick notes under it are notes of your chord.';
   const r=sp.kind==='bell'?sp.bell:sp.com,n=bs.filter(b=>b.chord&&chordPcs(b.chord).includes(mod(r,12))).length,all=n===bs.length;
   return`${pcName(r)} repeats ${sp.kind==='bell'?'like a bell':'in between'}. It belongs to ${all?'all your chords, so it always fits':n+' of your '+bs.length+' bars. In the others it rubs a little, on purpose'}.`}
 
-function openLearn(p){stopPlay();if(rec)finish();audio();cur.sel=[...p.sel];P=JSON.parse(JSON.stringify(p.spec));kind=P.kind;sync();render();
+/* a take that is read into other bars now can't carry the old part any more */
+function fitPart(p){if(!partBars().length)cur.sel=[1,A.bars[A.bars.length-1].no];const n=partBars().length;if(P.main.length===n)return;P=makeSpec(A,partBars(),P.kind,P.seed,cur.ped,P.h||0);p.spec=JSON.parse(JSON.stringify(P));p.learn={};p.sel=[...cur.sel]}
+function openLearn(p){stopPlay();if(rec)finish();audio();cur.sel=[...p.sel];P=JSON.parse(JSON.stringify(p.spec));fitPart(p);kind=P.kind;sync();render();
   const bs=partBars(),R=buildPart(A,bs,P,cur.ped),N=Math.ceil(bs.length/2);p.learn=p.learn||{};
   LN={p,bs,R,N,pc:0,hand:'rh',ev:[],i:0,hit:new Set(),early:new Set(),wrong:0,clean:0,q:[],offs:[],sent:[],r:1/(S.lspd/100),last:null,msg:''};
   const first=[...Array(N).keys()].find(k=>!(p.learn[k]||{}).rh);if(first!=null)LN.pc=first;
@@ -657,10 +721,10 @@ function renderLearn(){const L=LN;$('hLearn').textContent='Learn: '+KINDS[P.kind
   $('lPieces').innerHTML=[...Array(L.N).keys()].map(k=>{const a=k*2+1,b=Math.min(L.bs.length,a+1),g=L.p.learn[k]||{},dn=[g.rh?'right ✓':'',g.lh?'left ✓':''].filter(Boolean).join(' ');return`<button type="button" class="pre" data-lp="${k}" aria-pressed="${k===L.pc}"><b>${a===b?'Bar '+a:'Bars '+a+'–'+b}</b><span>${dn||'new'}</span></button>`}).join('');
   document.querySelectorAll('[data-lh]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lh===L.hand)));
   const ns=L.notes,lo=Math.min(...ns.map(x=>x.n)),hi=Math.max(...ns.map(x=>x.n)),W=L.t1-L.t0,y=n=>26+(hi-n)/Math.max(1,hi-lo)*200;let h='';
-  L.bs.slice(L.pc*2,L.pc*2+2).forEach((b,i)=>{const t=L.R.bars[L.pc*2+i];h+=`<i class="st" style="left:${(t.t0-L.t0)/W*100}%"></i><span class="nm" style="left:calc(${(t.t0-L.t0)/W*100}% + 6px);top:2px"><b>${chordName(b.chord)}</b></span>`});
+  L.bs.slice(L.pc*2,L.pc*2+2).forEach((b,i)=>{const t=L.R.bars[L.pc*2+i];h+=`<i class="st" style="left:${(t.t0-L.t0)/W*100}%"></i><span class="nm" style="left:calc(${(t.t0-L.t0)/W*100}% + 6px);top:2px"><b>${chordName(partChord(L.bs,P,L.pc*2+i))}</b></span>`});
   for(const x of ns){const mine=!!x.lh===(L.hand==='lh'),e=mine?L.ev.findIndex(e=>Math.abs(e.t-x.t)<0.08&&e.ns.includes(x.n)):-1,l=Math.max(0,(x.t-L.t0)/W*100);h+=`<i class="nt ${mine?'mine':'oth'}" data-e="${e}" style="left:${l}%;width:${Math.max(1,Math.min(100-l,x.d/W*100-0.4))}%;top:${y(x.n)}px"></i>`;if(mine)h+=`<span class="nm" style="left:${l}%;top:${y(x.n)+9}px">${pcName(x.n)}</span>`}
   $('lRoll').innerHTML=h+'<i class="ph" id="lPh" hidden></i>';
-  const f=L.pc*2;$('lWhy').innerHTML=`<p>${esc(whyPart(L.bs,P))}</p>`+[f,f+1].filter(i=>i<L.bs.length).map(i=>`<p><b>Bar ${i+1}, ${pcName(P.main[i])}:</b> ${esc(whyBar(i,L.bs,P))}</p>`).join('');
+  const f=L.pc*2;$('lWhy').innerHTML=`<p>${esc(whyPart(L.bs,P))}</p>`+[f,f+1].filter(i=>i<L.bs.length).map(i=>`<p><b>Bar ${i+1}, ${barTitle(L.bs,P,i)}:</b> ${esc(whyBar(i,L.bs,P))}</p>`).join('');
   $('lSpd').value=S.lspd;$('lSpdV').textContent=S.lspd+'%';$('lAuto').checked=S.lauto;dots();tellNext()}
 $('bLearn').onclick=()=>{const p=keepPart();store();openLearn(p)};
 $('lClose').onclick=closeLearn;$('lHear').onclick=()=>PB?stopPlay():hearPiece();
