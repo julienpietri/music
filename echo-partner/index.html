@@ -146,8 +146,6 @@ main.play{grid-template-columns:minmax(0,1fr) 360px}
         <div class="row"><span class="lb">Note names</span><div class="seg" role="group" aria-label="Note names"><button id="nEn" type="button">C D E</button><button id="nFr" type="button">Do Ré Mi</button></div></div>
       </div>
       <div>
-        <div class="row"><label class="chk"><input type="checkbox" id="pianoKeys"> Use the 5 lowest keys of the piano as buttons</label></div>
-        <p class="note">A0, B0, C1 and D1 pick setups 1 to 4, and the black key A♯0 turns the echo on or off. Those keys aren’t echoed or kept in the take, but your piano still sounds them.</p>
         <div class="row" id="lapRow"><label class="chk"><input type="checkbox" id="lapKeys"> Laptop keys play notes even when the piano is connected</label></div>
         <p class="note" id="lapNote"></p>
         <details><summary>Hear the echo with Spitfire LABS in Cakewalk</summary><ol>
@@ -210,7 +208,7 @@ const framed=(()=>{try{return window.self!==window.top}catch(e){return true}})()
 const PC_EN=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],PC_FR=['Do','Do♯','Ré','Mi♭','Mi','Fa','Fa♯','Sol','La♭','La','Si♭','Si'];
 
 /* settings */
-const DEF={mel:'canon',lh:'shadow',vol:70,split:'auto',fr:false,out:'auto',inId:null,fwd:true,src:'lh',rub:'move',mine:[],pianoKeys:false,lapKeys:false,adj:false,
+const DEF={mel:'canon',lh:'shadow',vol:70,split:'auto',fr:false,out:'auto',inId:null,fwd:true,src:'lh',rub:'move',mine:[],lapKeys:false,adj:false,
   reply:{oct:12,wait:1.2,auto:true,pace:1,stop:false},canon:{bars:0,oct:12},shimmer:{rep:2,gap:0.45,oct:'12'},shadow:{what:'bass',oct:24}};
 function load(){const o=JSON.parse(JSON.stringify(DEF));try{const s=JSON.parse(localStorage.getItem('ep.settings')||'null');if(s)for(const k in o){if(!(k in s))continue;if(o[k]&&typeof o[k]==='object')Object.assign(o[k],s[k]);else o[k]=s[k]}}catch(e){}if(![0,1,2].includes(o.canon.bars))o.canon.bars=1;return o}
 const S=load();
@@ -244,7 +242,7 @@ const echoCh=d=>sameAsPiano(d)?0:1;
 function sendAt(d,msg,at){d.send(msg,performance.now()+Math.max(0,(at-ac.currentTime)*1000))}
 function fillPorts(){const os=$('outSel'),outs=midi?[...midi.outputs.values()]:[];const auto=outDev();let h=`<option value="auto">Auto${S.out==='auto'?' ('+(auto?esc(auto.name):'laptop sound')+')':''}</option><option value="laptop">Laptop sound</option>`;for(const o of outs)h+=`<option value="${esc(o.id)}">${esc(o.name)}</option>`;os.innerHTML=h;os.value=S.out==='laptop'||S.out==='auto'||outs.some(o=>o.id===S.out)?S.out:'auto';const d=outDev();$('fwdRow').hidden=!d||sameAsPiano(d);$('fwd').checked=!!S.fwd;const ins=midi?[...midi.inputs.values()]:[];$('inRow').hidden=ins.length<2;$('inSel').innerHTML=ins.map(i=>`<option value="${esc(i.id)}"${inPort&&i.id===inPort.id?' selected':''}>${esc(i.name)}</option>`).join('')}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function onMsg(e){if(!ac||ac.state!=='running'){if(ac)ac.resume();const h=$('help');h.hidden=false;h.dataset.k='click';h.textContent='Click anywhere on this page once, so the app is allowed to make sound.';return}const dt=e.timeStamp?(performance.now()-e.timeStamp)/1000:0,t=ac.currentTime-Math.max(0,Math.min(0.1,dt));const[s,d1,d2]=e.data,cmd=s&0xF0;if(S.pianoKeys&&d1<=26&&(cmd===0x90||cmd===0x80)){if(cmd===0x90&&d2>0){const k={21:0,23:1,24:2,26:3}[d1];if(k!=null)pickTile(k);else if(d1===22)setEcho(!echoOn)}return}if(cmd===0x90&&d2>0)noteOn(d1,d2,'midi',t);else if(cmd===0x80||(cmd===0x90&&d2===0))noteOff(d1,'midi',t);else if(cmd===0xB0&&d1===64)pedal(d2,t)}
+function onMsg(e){if(!ac||ac.state!=='running'){if(ac)ac.resume();const h=$('help');h.hidden=false;h.dataset.k='click';h.textContent='Click anywhere on this page once, so the app is allowed to make sound.';return}const dt=e.timeStamp?(performance.now()-e.timeStamp)/1000:0,t=ac.currentTime-Math.max(0,Math.min(0.1,dt));const[s,d1,d2]=e.data,cmd=s&0xF0;if(cmd===0x90&&d2>0)noteOn(d1,d2,'midi',t);else if(cmd===0x80||(cmd===0x90&&d2===0))noteOff(d1,'midi',t);else if(cmd===0xB0&&d1===64)pedal(d2,t)}
 function fwd(msg){if(!S.fwd)return;const d=outDev();if(d&&!sameAsPiano(d)){try{d.send(msg)}catch(e){}}}
 
 /* echo output */
@@ -335,7 +333,7 @@ const KEYS={KeyZ:48,KeyS:49,KeyX:50,KeyD:51,KeyC:52,KeyV:53,KeyG:54,KeyB:55,KeyH
 const LETTER={};for(const k in KEYS)if(!(KEYS[k] in LETTER))LETTER[KEYS[k]]=k.replace('Key','').replace('Digit','');
 function buildKb(){const whites=[];for(let n=LO;n<=HI;n++)if(!isBlack(n))whites.push(n);const W=100/whites.length;let h='';whites.forEach((n,i)=>{h+=`<div class="k w" data-n="${n}" style="left:${i*W}%;width:${W}%"><span class="kl"></span><span class="kn"></span></div>`});for(let n=LO;n<=HI;n++)if(isBlack(n)){const i=whites.indexOf(n-1);h+=`<div class="k b" data-n="${n}" style="left:${(i+1)*W-W*0.31}%;width:${W*0.62}%"><span class="kl"></span></div>`}const kb=$('kb');kb.innerHTML=h;kb.querySelectorAll('.k').forEach(k=>kels[k.dataset.n]=k);let down=null;kb.addEventListener('pointerdown',e=>{const k=e.target.closest('.k');if(!k)return;e.preventDefault();down=+k.dataset.n;noteOn(down,80,'screen')});const up=()=>{if(down!=null){noteOff(down,'screen');down=null}};kb.addEventListener('pointerup',up);kb.addEventListener('pointerleave',up);kb.addEventListener('pointercancel',up);labelKb()}
 const lapPiano=()=>!inPort||S.lapKeys;
-function labelKb(){const lp=lapPiano();for(const n in kels){const s=kels[n].querySelector('.kn');if(s)s.textContent=pcName(+n)+(n%12===0?Math.floor(n/12)-1:'');kels[n].querySelector('.kl').textContent=lp?(LETTER[n]||''):''}const sc='Laptop keys: 1 to '+Math.min(8,tiles().length)+' pick a setup, Space turns the echo on or off, L listens back, N starts a new take.';$('keysHint').textContent=lp?(inPort?'':'No piano: the Z row plays from C3, the Q row from C4. Space: echo on/off.'):sc;$('lapNote').textContent=inPort?'With the piano connected, the laptop keys are shortcuts: '+sc.replace('Laptop keys: ','').replace(/^1/,'1'):'No piano connected, so the laptop keys play notes: the Z row from C3, the Q row from C4.';$('onSub').textContent=S.pianoKeys?'Space bar · low A♯':'Space bar'}
+function labelKb(){const lp=lapPiano();for(const n in kels){const s=kels[n].querySelector('.kn');if(s)s.textContent=pcName(+n)+(n%12===0?Math.floor(n/12)-1:'');kels[n].querySelector('.kl').textContent=lp?(LETTER[n]||''):''}const sc='Laptop keys: 1 to '+Math.min(8,tiles().length)+' pick a setup, Space turns the echo on or off, L listens back, N starts a new take.';$('keysHint').textContent=lp?(inPort?'':'No piano: the Z row plays from C3, the Q row from C4. Space: echo on/off.'):sc;$('lapNote').textContent=inPort?'With the piano connected, the laptop keys are shortcuts: '+sc.replace('Laptop keys: ','').replace(/^1/,'1'):'No piano connected, so the laptop keys play notes: the Z row from C3, the Q row from C4.'}
 function keyEl(n,cls,on){kels[n]?.classList.toggle(cls,on)}
 document.addEventListener('keydown',e=>{if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.code==='Space'){if(e.target.tagName==='BUTTON')return;e.preventDefault();audio();setEcho(!echoOn);return}if(e.code==='Escape'){stopPlay();return}if(lapPiano()){const n=KEYS[e.code];if(n!=null){e.preventDefault();noteOn(n,80,'keys')}return}const m=/^Digit([1-8])$/.exec(e.code);if(m){e.preventDefault();pickTile(+m[1]-1);return}if(e.code==='KeyL'){playTake(false);return}if(e.code==='KeyN'){newTake();return}});
 document.addEventListener('keyup',e=>{const n=KEYS[e.code];if(n!=null&&liveV.has(n))noteOff(n,'keys')});
@@ -391,7 +389,6 @@ $('setBtn').addEventListener('click',()=>togglePanel('setBtn','setPanel'));
 $('setClose').addEventListener('click',()=>togglePanel('setBtn','setPanel'));
 $('mineSave').addEventListener('click',()=>{if(S.mine.length>=4){say('You already have 4 setups. Remove one first.');return}const name=($('mineName').value||'').trim()||'My setup '+(S.mine.length+1);S.mine.push({name,set:snap()});$('mineName').value='';save();renderModes();labelKb();say(`Saved “${name}” as button ${tiles().length}.`)});
 $('mineName').addEventListener('keydown',e=>{if(e.key==='Enter')$('mineSave').click()});
-$('pianoKeys').addEventListener('change',e=>{S.pianoKeys=e.target.checked;save();labelKb()});
 $('lapKeys').addEventListener('change',e=>{S.lapKeys=e.target.checked;save();labelKb()});
 $('nEn').addEventListener('click',()=>{S.fr=false;save();labelKb();renderModes()});
 $('nFr').addEventListener('click',()=>{S.fr=true;save();labelKb();renderModes()});
@@ -403,7 +400,7 @@ $('bNew').addEventListener('click',newTake);
 document.addEventListener('pointerdown',()=>{audio();const h=$('help');if(h.dataset.k==='click'){h.hidden=true;h.dataset.k=''}});
 if(framed)$('bSave').title='Saving MIDI doesn’t work inside the claude.ai preview.';
 
-$('pianoKeys').checked=S.pianoKeys;$('lapKeys').checked=S.lapKeys;if(S.adj){$('adjPanel').hidden=false;$('adjBtn').setAttribute('aria-expanded','true');$('adjBtn').textContent='Hide adjust'}
+$('lapKeys').checked=S.lapKeys;if(S.adj){$('adjPanel').hidden=false;$('adjBtn').setAttribute('aria-expanded','true');$('adjBtn').textContent='Hide adjust'}
 buildKb();renderModes();fillPorts();updTake();setMidi('idle');requestAnimationFrame(frame);
 if(navigator.requestMIDIAccess&&!framed)connect();
 window.__ep={noteOn,noteOff,pedal,get take(){return take},B,S,audio,panic,get ac(){return ac},get skipped(){return skipped+'/moved '+moved},pickTile,setEcho,get echoOn(){return echoOn},onMsg};
