@@ -90,6 +90,11 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
 .kb{height:112px}
 
 .cnt{font-size:26px!important}.cnt b{display:inline-block;min-width:44px;padding:0 12px;margin-right:8px;border-radius:10px;background:var(--text);color:var(--bg);text-align:center}
+
+.map{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}.map:empty{display:none}
+@media (max-width:640px){.map{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.map div{border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--soft);font-size:14px}.map div b{color:var(--text);font-size:17px}.map span{display:block}.map u{text-decoration-color:var(--echo);text-underline-offset:3px;text-decoration-thickness:2px}
+.map .now{border-color:var(--text);background:var(--card2)}.map p{grid-column:1/-1;margin:0}
 </style>
 </head>
 <body>
@@ -109,6 +114,7 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
     <h2 class="t" id="ti"></h2><p class="lead" id="ld"></p>
     <p class="say" id="say"></p>
     <div class="dia" id="dia"></div>
+    <div class="map" id="map"></div>
     <div class="st" id="st" aria-live="polite"></div>
     <div class="row"><div class="seg" role="group" aria-label="What you play" id="modes"></div></div>
     <div class="go"><button type="button" class="btn pri" id="bGo">Start</button><button type="button" class="btn" id="bHear">Hear it</button>
@@ -130,7 +136,7 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
 </main>
 </div>
 <section class="kbwrap" aria-label="Keyboard"><div class="wrap" style="overflow-x:auto"><div id="kb" class="kb"></div></div></section>
-<div class="wrap"><footer style="padding-top:14px">Test version 4. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
+<div class="wrap"><footer style="padding-top:14px">Test version 5. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
 <script>
 (()=>{
 'use strict';
@@ -321,6 +327,28 @@ const today=()=>new Date().toLocaleDateString('sv');
 const pg=(ex=S.ex,m=S.mode)=>PG[ex+m]||(PG[ex+m]={v:RH[ex.slice(0,2)].from,best:0,log:[]});
 function store(){try{localStorage.setItem('pr.progress',JSON.stringify(PG));localStorage.setItem('pr.day',JSON.stringify(DAY))}catch(e){}}
 
+/* ===== following you, both hands =====
+   Goes by the right keys, not by counting notes, so the screen waits on a chord while you look for it.
+   Going back to a bar's first key starts that bar again; a stop is noted and then cut out, so the rhythm is judged on its own. */
+function follow(E){const N=E.l+E.r,fresh=()=>({all:[],ok:[],L:0,R:0});const F={b:0,bars:[fresh()],wrong:[],pos:{},again:0,done:false};
+  const C=()=>F.bars[F.b],prog=()=>C().ok.length/N;
+  const take=(x,h)=>{const c=C(),i=c[h]++;c.all.push(x);c.ok.push({x,h,i});if(c.ok.length===N){if(F.b===BARS-1)F.done=true;else{F.b++;F.bars.push(fresh())}}return{h,i}};
+  /* the other hand may have landed a hair earlier: bring that note along */
+  const carry=(to,x)=>{const c=C(),q=c.ok[c.ok.length-1];let k=null;if(q&&x.t-q.x.t<.15&&E.bar(to)[q.h][0]===q.x.n){k=q;c.ok.pop();c.all.splice(c.all.indexOf(q.x),1);c[q.h]--}return k};
+  const move=(to,x,h)=>{const k=carry(to,x);if(to>F.b)F.bars.push(fresh());else{const w=F.bars[to].first;F.bars.length=to+1;F.bars[to]=fresh();F.bars[to].first=w;F.again++}F.b=to;if(k)take(k.x,k.h);return take(x,h)};
+  F.push=x=>{if(F.done)return null;const was=C(),m=step(x);for(const c of[was,C()])if(c.first==null&&c.all.length)c.first=c.all[0].t;return m};
+  const step=x=>{const c=C(),cur=E.bar(F.b),nx=F.b<BARS-1?E.bar(F.b+1):null,pv=F.b?E.bar(F.b-1):null;
+    for(const h of'LR')if(cur[h][c[h]]===x.n)return take(x,h);
+    for(const h of'LR'){
+      if(nx&&nx[h][0]===x.n&&prog()>=.55)return move(F.b+1,x,h);
+      if(cur[h][0]===x.n&&c[h]>0)return move(F.b,x,h);
+      if(pv&&pv[h][0]===x.n&&cur[h][0]!==x.n&&c.ok.length<=1)return move(F.b-1,x,h)}
+    c.all.push(x);F.wrong.push(x.n);if(x.n>=Math.min(...cur.R)-7&&cur.R.some(n=>(n-x.n)%12===0))F.pos[F.b]=[...(F.pos[F.b]||[]),x.n];return null};
+  F.clean=()=>{const out=[],stops=[];let cutT=0;F.bars.forEach((c,b)=>{if(!c.all.length)return;const p=F.bars[b-1];if(p&&p.ok.length>1){const o=p.ok,z=o[o.length-1],a=o[0].x.t,q=z.i/(z.h==='L'?E.l:E.r);
+        if(q>0){const T=(z.x.t-a)/q,g=c.all[0].t-z.x.t,due=T*(1-q);if(g>due*1.7+.2){cutT+=g-due;const h=c.first-z.x.t;if(h>due*1.7+.2)stops.push({b,s:h-due})}}}
+      c.all.forEach(x=>out.push({...x,t:x.t-cutT}))});return{notes:out,stops}};
+  return F}
+
 /* ===== reading a round =====
    Both hands: no clock to follow. The bars are found in what was played, so only evenness counts, plus the speed you held.
    One hand: the app plays the other hand, so its clock is the reference. */
@@ -371,13 +399,13 @@ function noteOn(n,v,src,t){audio();t=t==null?ac.currentTime:t;
   keyEl(n,'down',true);const r={n,v,t,off:null};active.set(n,r);if(!P||P.mode==='H')return;
   if(P.sent.some(x=>x.n===n&&Math.abs(x.at-t)<.08))return;
   /* both hands: nothing counts until the two first keys land together */
-  if(P.mode==='B'&&!P.on){const x=P.E.bar(0),f=[x.L[0],x.R[0]],o=P.first;if(!f.includes(n))return;if(o&&o.n!==n&&t-o.t<.18){P.on=true;P.t0=P.t1=o.t;P.notes.push(o,r);cnt.L=cnt.R=1;res=null;setBar(0,true);status();dot('L',0,'on');dot('R',0,'on')}else P.first=r;return}
+  if(P.mode==='B'&&!P.on){const x=P.E.bar(0),f=[x.L[0],x.R[0]],o=P.first;if(!f.includes(n))return;if(o&&o.n!==n&&t-o.t<.18){P.on=true;P.t0=P.t1=o.t;P.notes.push(o,r);P.F=follow(P.E);P.F.push(o);P.F.push(r);res=null;setBar(0,true);status();dot('L',0,'on');dot('R',0,'on')}else P.first=r;return}
   if(t<P.t1-Math.min(.25,P.T*.12)){P.early++;return}
   if(P.mode!=='B'&&P.E.bar(curBar)[P.mode==='L'?'R':'L'].includes(n)){P.other++;return}
   P.notes.push(r);
   /* a first touch, a pause, then the two first keys again: that second one is the real start */
-  if(P.mode==='B'&&P.notes.length===4){const q=P.notes,x=P.E.bar(0);if(q[3].t-q[2].t<.1&&q[2].t-q[1].t>P.T*.6&&q[2].n!==q[3].n&&[q[2].n,q[3].n].every(n=>n===x.L[0]||n===x.R[0])){q.splice(0,2);P.t0=P.t1=q[0].t;cnt.L=cnt.R=1;setBar(0,true);dot('L',0,'on');dot('R',0,'on');return}}
-  if(P.mode==='B'){const e=P.E,q=P.notes.length-1,per=e.l+e.r;setBar(Math.min(BARS-1,Math.floor(q/per)));if(P.notes.length>=per*BARS&&!P.end)P.end=t+.4}
+  if(P.mode==='B'&&P.notes.length===4){const q=P.notes,x=P.E.bar(0);if(q[3].t-q[2].t<.1&&q[2].t-q[1].t>P.T*.6&&q[2].n!==q[3].n&&[q[2].n,q[3].n].every(n=>n===x.L[0]||n===x.R[0])){q.splice(0,2);P.t0=P.t1=q[0].t;P.F=follow(P.E);q.forEach(x=>P.F.push(x));setBar(0,true);dot('L',0,'on');dot('R',0,'on');return}}
+  if(P.mode==='B'){const m=P.F.push(r);setBar(P.F.b);if(m)dot(m.h,m.i,'on');if(P.F.done&&!P.end)P.end=t+.4;return}
   hitDot(n)}
 function noteOff(n,src,t){if(!ac)return;t=t==null?ac.currentTime:t;if(src!=='midi'&&liveV.has(n)){liveV.get(n).stop(ac.currentTime);liveV.delete(n)}keyEl(n,'down',false);const r=active.get(n);if(r){r.off=t;active.delete(n)}}
 function pedal(){}
@@ -399,12 +427,21 @@ function tick(){if(!ac)return;const now=ac.currentTime;
   if(p.mode==='B'&&!p.on)return;
   if(p.mode!=='H'){const s=now<p.t1-p.T?'2':now<p.t1-.15?'1':'Your turn.';if(s!==p.said){p.said=s;status()}}
   const lt=p.notes.length?p.notes[p.notes.length-1].t:p.t1;
-  if(p.end?now>p.end:p.mode==='B'&&now-lt>Math.max(2.5,p.T*1.3))finish()}
+  if(p.end?now>p.end:p.mode==='B'&&now-lt>(p.E.s==='c'?7:Math.max(3,p.T*1.5)))finish()}
 setInterval(tick,20);
+const chName=(E,b)=>{const q=CHORDS[E.chord(b)];return pcName(q[0]+ +S.key)+q[1]};
+/* stops, restarts and other positions go first: they matter more than thousandths of a second */
+function path(r,p,K){const E=p.E,f=[],F=p.F;
+  if(K.stops.length){const by=E.s==='c'?[...new Set(K.stops.map(x=>chName(E,x.b)))]:K.stops.map(x=>'bar '+(x.b+1));f.push(`You stopped before ${by.length>1?by.slice(0,-1).join(', ')+' and '+by[by.length-1]:by[0]}, ${Math.max(...K.stops.map(x=>x.s)).toFixed(1)} s at most.`)}
+  if(F.again)f.push(`You went back to the start of a bar ${F.again===1?'once':F.again+' times'}.`);
+  const o=Object.keys(F.pos).find(b=>F.pos[b].length);if(o!=null&&E.s==='c')f.unshift(`${chName(E,+o)}: same chord, but in another place on the keyboard. Here it’s ${E.bar(+o).R.filter((n,i,a)=>a.indexOf(n)===i).map(reg).join(' ')}, so your hand barely moves.`);
+  if(F.b<BARS-1)f.unshift(`You got to bar ${F.b+1} of ${BARS}.`);
+  r.f=[...f,...(F.b<BARS-1?[]:r.f)];const n=K.stops.length+F.again;if(F.b<BARS-1||n>3)r.grade='m';else if(n&&r.grade==='c')r.grade='n'}
 function finish(){const p=P,now=ac.currentTime;stop();if(p.mode==='H'){render();return}
-  const r=judge(p.E,p.mode,p.T,p.notes,p.t1),g=pg(p.E.id,p.mode);
+  const K=p.F&&p.F.clean(),r=judge(p.E,p.mode,p.T,K?K.notes:p.notes,p.t1),g=pg(p.E.id,p.mode);
   if(p.mode!=='B'&&(p.other>=3||p.early>=4)){res={why:p.other>=3?`You played the ${p.mode==='L'?'right':'left'} hand too. The app is already playing that one, so play only your ${p.mode==='L'?'left':'right'} hand.`:'You started during the two bars before your turn. Wait for “Go”.'};if(S.auto)wait=now+7;render();return}
   if(r.none){res={none:true};render();return}
+  if(K)path(r,p,K);
   last={p,notes:p.notes.map(x=>({n:x.n,v:x.v,t:x.t,off:x.off??now}))};
   if(DAY.d!==today())DAY={d:today(),s:0};DAY.s+=now-p.t0;
   const v0=g.v,goal=p.E.goal,ok=r.grade==='c'&&!r.slow;g.log=[...g.log,ok?'c':r.grade==='m'?'m':'n'].slice(-10);
@@ -426,15 +463,15 @@ function drawDia(){const E=exo(S.ex),x=E.bar(curBar),y={R:66,L:134};let h='';
   for(const hd of['R','L']){h+=`<i class="ln" style="top:${y[hd]}px"></i><span class="hn" style="top:${y[hd]+(hd==='R'?-54:32)}px">${hd==='R'?'Right':'Left'} hand</span>`;x[hd].forEach((n,i)=>h+=`<span class="n" data-d="${hd}${i}" style="left:${X(i/x[hd].length)}%;top:${y[hd]}px">${pcName(n)}</span>`);h+=`<span class="n ghost" style="left:${X(1)}%;top:${y[hd]}px"></span>`}
   if(res&&res.spots)for(const s of res.spots)for(const hd of['R','L'])if(s[hd]!=null)h+=`<i class="got" style="left:${X(s.p+s[hd])}%;top:${y[hd]+(hd==='R'?-32:32)}px"></i>`;
   if(E.s==='c'){const k=+S.key,c=i=>{const q=CHORDS[E.chord(i)];return pcName(q[0]+k)+q[1]};h+=`<span class="chd"><b>${c(curBar)}</b>${curBar<BARS-1&&c(curBar+1)!==c(curBar)?' next '+c(curBar+1):''}</span>`}
+  $('map').innerHTML=E.s==='c'?[0,2,4,6].map(b=>{const u=a=>a.filter((n,i)=>a.indexOf(n)===i),r=u(E.bar(b).R).sort((p,q)=>p-q),o=u(E.bar((b+6)%8).R),st=r.filter(n=>o.includes(n));return`<div class="${b===(curBar&~1)?'now':''}"><b>${chName(E,b)}</b><span>Right: ${r.map(n=>st.includes(n)?`<u>${reg(n)}</u>`:reg(n)).join(' ')}</span><span>Left: ${u(E.bar(b).L).map(reg).join(' ')}</span></div>`}).join('')+'<p class="desc">Underlined: the key stays from the chord before. Move only the others.</p>':'';
   $('dia').innerHTML=h;for(const n in kels)keyEl(n,'want',x.L.includes(+n)||x.R.includes(+n))}
 function dot(h,i,cls){const e=document.querySelector(`[data-d="${h}${i}"]`);if(e){e.classList.add(cls);setTimeout(()=>e.classList.remove(cls),170)}
   const q=slots(exo(S.ex).l,exo(S.ex).r).findIndex(s=>s[h]===i),w=$('say').children[q];if(w){w.classList.add('on');setTimeout(()=>w.classList.remove('on'),220)}}
-const cnt={L:0,R:0};
 function hitDot(n){const E=P.E,x=E.bar(curBar),h=P.mode!=='B'?P.mode:Math.abs(n-avgOf(x.L))<Math.abs(n-avgOf(x.R))?'L':'R';let i;
-  if(P.mode==='B')i=cnt[h]++%x[h].length;else{const t=(P.notes[P.notes.length-1].t-P.t1)/P.T;i=((Math.round(t*x[h].length)%x[h].length)+x[h].length)%x[h].length}
+  {const t=(P.notes[P.notes.length-1].t-P.t1)/P.T;i=((Math.round(t*x[h].length)%x[h].length)+x[h].length)%x[h].length}
   dot(h,i,'on')}
 const avgOf=a=>a.reduce((x,y)=>x+y,0)/a.length;
-const resHTML=more=>`<h3>${res.grade==='c'?(res.slow?'Even, but slow.':'Clean.'):res.grade==='n'?'Nearly.':'Messy.'}</h3><ul>${[...res.f.slice(0,3),...(res.f.length||res.grade==='c'?[]:['The notes are right, but the spacing is uneven.']),res.sp].filter(Boolean).map(x=>`<li>${x}</li>`).join('')}<li>The blue-grey marks show where your notes landed on average.</li>${more||''}</ul>`;
+const resHTML=more=>`<h3>${res.grade==='c'?(res.slow?'Even, but slow.':'Clean.'):res.grade==='n'?'Nearly.':'Messy.'}</h3><ul>${[...res.f.slice(0,4),...(res.f.length||res.grade==='c'?[]:['The notes are right, but the spacing is uneven.']),res.sp].filter(Boolean).map(x=>`<li>${x}</li>`).join('')}<li>The blue-grey marks show where your notes landed on average.</li>${more||''}</ul>`;
 function status(){const e=$('st');
   const hd=P&&(P.mode==='L'?'left':'right'),ot=P&&(P.mode==='L'?'right':'left');
   if(P&&P.mode==='B'&&!P.on){const x=P.E.bar(0),go=`<li><b>${res?'Again? ':''}Start whenever you like:</b> left hand on ${reg(x.L[0])}, right hand on ${reg(x.R[0])}, pressed together.${res?'':' The app stays silent and follows you. Play '+BARS+' bars.'}</li>`;e.innerHTML=res?resHTML(go):`<h3>Ready when you are.</h3><ul>${go}<li>Not sure how it goes? Press Stop, then Hear it.</li></ul>`;return}
@@ -481,7 +518,7 @@ const lang=f=>{S.fr=f;save();render()};$('nEn').onclick=()=>lang(false);$('nFr')
 if(!RH[S.ex.slice(0,2)]||!STEPS[S.ex[2]])S.ex='23a';
 buildKb();render();fillPorts();setMidi('idle');
 if(navigator.requestMIDIAccess&&!framed)connect();
-window.__pr={judge,exo,start,noteOn,noteOff,onMsg,audio,BARS,get PG(){return PG},get P(){return P},get res(){return res},get ac(){return ac},get wait(){return wait}};
+window.__pr={follow,judge,exo,start,noteOn,noteOff,onMsg,audio,BARS,get PG(){return PG},get P(){return P},get res(){return res},get ac(){return ac},get wait(){return wait}};
 })();
 </script>
 </body>
