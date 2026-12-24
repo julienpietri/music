@@ -139,7 +139,7 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
 </main>
 </div>
 <section class="kbwrap" aria-label="Keyboard"><div class="wrap" style="overflow-x:auto"><div id="kb" class="kb"></div></div></section>
-<div class="wrap"><footer style="padding-top:14px">Test version 6. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
+<div class="wrap"><footer style="padding-top:14px">Test version 7. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
 <script>
 (()=>{
 'use strict';
@@ -442,12 +442,16 @@ function path(r,p,K){const E=p.E,f=[],F=p.F;
   const o=Object.keys(F.pos).find(b=>F.pos[b].length);if(o!=null&&E.s==='c')f.unshift(`${chName(E,+o)}: same chord, but in another place on the keyboard. Here it’s ${E.bar(+o).R.filter((n,i,a)=>a.indexOf(n)===i).map(reg).join(' ')}, so your hand barely moves.`);
   if(F.b<BARS-1)f.unshift(`You got to bar ${F.b+1} of ${BARS}.`);
   r.f=[...f,...(F.b<BARS-1?[]:r.f)];const n=K.stops.length+F.again;if(F.b<BARS-1||n>3)r.grade='m';else if(n&&r.grade==='c')r.grade='n'}
-function finish(){const p=P,now=ac.currentTime;stop();if(p.mode==='H'){render();return}
+/* the last round stays in the browser, also after a reload or when stopped halfway */
+try{last=JSON.parse(localStorage.getItem('pr.last')||'null')}catch(e){}
+function keepLast(p){if(!p||p.mode==='H'||p.notes.length<4)return;const now=ac.currentTime,E=p.E,x=E.bar(0),z=Math.min(p.t1,...p.notes.map(q=>q.t)),f=q=>+(q-z).toFixed(4);
+  last={mid:(Math.max(...x.L)+Math.min(...x.R))/2,nm:`Practice ${E.l} against ${E.r} ${E.s} ${p.mode} speed ${Math.round(60/p.T)}`+(E.part?' '+E.Q.map(i=>['Am','F','C','G'][i]).join(' '):''),notes:p.notes.map(q=>({n:q.n,v:q.v,t:f(q.t),off:f(Math.max(q.off??now,q.t+.03))}))};
+  try{localStorage.setItem('pr.last',JSON.stringify(last))}catch(e){}}
+function finish(){const p=P,now=ac.currentTime;keepLast(p);stop();if(p.mode==='H'){render();return}
   const K=p.F&&p.F.clean(),r=judge(p.E,p.mode,p.T,K?K.notes:p.notes,p.t1),g=pg(p.E.id,p.mode);
   if(p.mode!=='B'&&(p.other>=3||p.early>=4)){res={why:p.other>=3?`You played the ${p.mode==='L'?'right':'left'} hand too. The app is already playing that one, so play only your ${p.mode==='L'?'left':'right'} hand.`:'You started during the two bars before your turn. Wait for “Go”.'};if(S.auto)wait=now+7;render();return}
   if(r.none){res={none:true};render();return}
   if(K)path(r,p,K);
-  last={p,notes:p.notes.map(x=>({n:x.n,v:x.v,t:x.t,off:x.off??now}))};
   if(DAY.d!==today())DAY={d:today(),s:0};DAY.s+=now-p.t0;
   if(p.E.part){r.sp='Only some of the chords, so this doesn’t count towards your best speed.';res=r;if(S.auto)wait=now+(p.mode==='B'?1.2:6);store();render();return}
   const v0=g.v,goal=p.E.goal,ok=r.grade==='c'&&!r.slow;g.log=[...g.log,ok?'c':r.grade==='m'?'m':'n'].slice(-10);
@@ -500,13 +504,13 @@ function render(){const E=exo(S.ex),g=pg();spell=[MIX,FLAT,FLAT,SHARP][KEYS4.fin
   $('key').innerHTML=KEYS4.map(k=>`<option value="${k[0]}">${pcName(k[2])} minor</option>`).join('');$('key').value=S.key;$('bSave').disabled=!last;
   $('nEn').setAttribute('aria-pressed',String(!S.fr));$('nFr').setAttribute('aria-pressed',String(S.fr));drawDia();status()}
 
-function saveMidi(){if(!last||framed)return;const p=last.p,z=Math.min(p.t1,...last.notes.map(x=>x.t)),mid=(Math.max(...p.E.bar(0).L)+Math.min(...p.E.bar(0).R))/2;
-  const tr=(h,nm)=>chunk(trackData(last.notes.filter(x=>(x.n<=mid?'L':'R')===h).flatMap(x=>[{t:x.t-z,n:x.n,v:x.v,on:true},{t:Math.max(x.off,x.t+.03)-z,n:x.n,on:false}]),960,0,metaName(nm)));
-  const nm=`Practice ${p.E.l} against ${p.E.r} ${p.E.s} ${p.mode} speed ${Math.round(60/p.T)}`,bytes=new Uint8Array([0x4D,0x54,0x68,0x64,0,0,0,6,0,1,0,3,1,224,...chunk([...metaName(nm),0,0xFF,0x51,3,7,0xA1,0x20,0,0xFF,0x2F,0]),...tr('R','Right hand'),...tr('L','Left hand')]);
+function saveMidi(){if(!last||framed)return;const mid=last.mid,nm=last.nm;
+  const tr=(h,t)=>chunk(trackData(last.notes.filter(x=>(x.n<=mid?'L':'R')===h).flatMap(x=>[{t:x.t,n:x.n,v:x.v,on:true},{t:x.off,n:x.n,on:false}]),960,0,metaName(t)));
+  const bytes=new Uint8Array([0x4D,0x54,0x68,0x64,0,0,0,6,0,1,0,3,1,224,...chunk([...metaName(nm),0,0xFF,0x51,3,7,0xA1,0x20,0,0xFF,0x2F,0]),...tr('R','Right hand'),...tr('L','Left hand')]);
   const u=URL.createObjectURL(new Blob([bytes],{type:'audio/midi'})),a=document.createElement('a');a.href=u;a.download=nm+'.mid';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}
 
 /* ===== controls ===== */
-const halt=()=>{stop();res=null;curBar=0};
+const halt=()=>{keepLast(P);stop();res=null;curBar=0};
 $('bGo').onclick=()=>{if(P&&P.mode!=='H'||wait){halt();render()}else start(S.mode)};
 $('bHear').onclick=()=>{if(P&&P.mode==='H'){halt();render()}else start('H')};
 const nud=d=>{const g=pg();halt();g.v=Math.max(6,Math.min(90,g.v+d));g.hold=true;store();render()};$('sDn').onclick=()=>nud(-2);$('sUp').onclick=()=>nud(2);
