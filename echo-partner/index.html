@@ -75,6 +75,45 @@ details{margin-top:14px;color:var(--soft)}
 summary{cursor:pointer;color:var(--text);font-weight:700}
 details ol{padding-left:20px;margin:8px 0 0}details li{margin:5px 0}
 footer{color:var(--dim);font-size:14px;padding:2px 0 28px}
+main.play{grid-template-columns:minmax(0,1fr) 360px}
+.wide,.kbwrap{grid-column:1/-1}
+@media (max-width:900px){main.play{grid-template-columns:minmax(0,1fr)}}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.head h2{margin:0}
+.hint{color:var(--dim);font-size:14px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:6px 28px}
+@media (max-width:900px){.cols{grid-template-columns:1fr}}
+.note{margin:6px 0 0 27px;color:var(--dim);font-size:14px}
+.adjust{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:900px){.adjust{grid-template-columns:1fr}}
+.now{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-end;justify-content:space-between;margin-top:12px}
+.now .txt{flex:1;min-width:260px}
+.now .desc{margin:0}
+.summary{margin:6px 0 0;color:var(--text)}
+.mine{display:inline-flex;gap:8px}
+.mine input{background:var(--card2);border:1px solid var(--line2);border-radius:10px;padding:8px 12px;min-height:42px;width:150px}
+.presets.presets{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:12px}
+.pre{position:relative;min-height:66px;padding:11px 14px}
+.pre b{font-size:17px}
+.pre .num{position:absolute;top:8px;right:10px;font-size:12px;color:var(--dim)}
+.pre[aria-pressed=true] .num{color:#3a414a}
+.pre .del{position:absolute;bottom:6px;right:8px;font-size:12px;color:var(--soft);text-decoration:underline;padding:2px 4px}
+.pre[aria-pressed=true] .del{color:#3a414a}
+.power{width:100%;display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;border:1px solid var(--line2);background:var(--card2);font-size:18px;min-height:56px}
+.power[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.power .dot{width:12px;height:12px;border-radius:50%;background:currentColor}
+.power[aria-pressed=false] .dot{background:transparent;border:2px solid var(--soft)}
+.power .sub{margin-left:auto;font-size:13px;opacity:.65}
+.side .vol{margin:14px 0 18px}
+.side .vol .lb{min-width:0}
+.side h2{margin-top:4px}
+.takeacts{margin-top:12px}
+.beat{display:inline-flex;align-items:center;gap:10px}
+#beatDot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--line2);transition:background .06s}
+#beatDot.on{background:var(--echo)}#beatDot.down{background:var(--text)}
+.live canvas{height:clamp(150px,27vh,260px)}
+.flash{animation:flash .5s}
+@keyframes flash{from{box-shadow:0 0 0 3px rgba(230,233,237,.35)}to{box-shadow:0 0 0 0 rgba(230,233,237,0)}}
 .presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .pre{text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--line2);background:var(--card2);min-height:44px}
 .pre b{display:block;font-weight:700}
@@ -89,19 +128,50 @@ footer{color:var(--dim);font-size:14px;padding:2px 0 28px}
     <div><h1>Echo Partner</h1><p class="tag">Plays with you, using only your own notes.</p></div>
     <div class="ctrls">
       <button id="midiBtn" class="pill" type="button"><span class="led"></span><span id="midiTxt">Connect piano</span></button>
-      <div class="seg" role="group" aria-label="Note names"><button id="nEn" type="button">C D E</button><button id="nFr" type="button">Do Ré Mi</button></div>
+      <button id="setBtn" class="pill" type="button" aria-expanded="false" aria-controls="setPanel">Settings</button>
     </div>
   </div>
   <p id="help" class="help" hidden></p>
 </div></header>
 <div class="wrap">
-<main>
-  <div class="stack">
-    <section class="card" aria-labelledby="hStart">
-      <h2 id="hStart">Start from</h2>
-      <div class="presets" id="presets"></div>
-      <p class="desc" id="presetDesc"></p>
-    </section>
+<main class="play">
+  <section class="card wide" id="setPanel" aria-labelledby="hSet" hidden>
+    <div class="head"><h2 id="hSet">Settings</h2><button class="btn" type="button" id="setClose">Close</button></div>
+    <div class="cols">
+      <div>
+        <div class="row"><span class="lb">Echo plays on</span><select id="outSel" aria-label="Echo plays on"></select><button class="btn" type="button" id="testBtn">Test</button></div>
+        <div class="row" id="fwdRow"><label class="chk"><input type="checkbox" id="fwd"> Send my notes there too (channel 1, echo on channel 2)</label></div>
+        <div class="row" id="inRow" hidden><span class="lb">Piano</span><select id="inSel" aria-label="Piano input"></select></div>
+        <div class="row"><span class="lb">Left hand ends at</span><select id="splitSel" aria-label="Left hand ends at"><option value="auto">Auto</option><option value="59">B3</option><option value="64">E4</option><option value="67">G4</option></select></div>
+        <div class="row"><span class="lb">Note names</span><div class="seg" role="group" aria-label="Note names"><button id="nEn" type="button">C D E</button><button id="nFr" type="button">Do Ré Mi</button></div></div>
+      </div>
+      <div>
+        <div class="row"><label class="chk"><input type="checkbox" id="pianoKeys"> Use the 5 lowest keys of the piano as buttons</label></div>
+        <p class="note">A0, B0, C1 and D1 pick setups 1 to 4, and the black key A♯0 turns the echo on or off. Those keys aren’t echoed or kept in the take, but your piano still sounds them.</p>
+        <div class="row" id="lapRow"><label class="chk"><input type="checkbox" id="lapKeys"> Laptop keys play notes even when the piano is connected</label></div>
+        <p class="note" id="lapNote"></p>
+        <details><summary>Hear the echo with Spitfire LABS in Cakewalk</summary><ol>
+        <li>Start loopMIDI and check it has a port.</li>
+        <li>In Cakewalk, Edit › Preferences › MIDI › Devices: untick the Roland as an input (Chrome needs it) and tick loopMIDI.</li>
+        <li>Here, set <b>Echo plays on</b> to loopMIDI and tick <b>Send my notes there too</b>.</li>
+        <li>In Cakewalk: a NOIRE track with input loopMIDI channel 1, and a LABS track with input loopMIDI channel 2. Turn on input echo for both, or arm them to record.</li>
+        <li>Turn the Roland's own volume down if you only want to hear NOIRE.</li>
+      </ol></details>
+      </div>
+    </div>
+  </section>
+  <section class="card wide" aria-labelledby="hStart">
+    <div class="head"><h2 id="hStart">Start from</h2><span class="hint" id="keysHint"></span></div>
+    <div class="presets" id="presets"></div>
+    <div class="now">
+      <div class="txt"><p class="desc" id="presetDesc"></p><p class="summary" id="summary"></p></div>
+      <div class="acts">
+        <span id="mineRow" class="mine" hidden><input id="mineName" type="text" maxlength="24" placeholder="Name it" aria-label="Name for your setup"><button class="btn" type="button" id="mineSave">Save as my setup</button></span>
+        <button class="btn" type="button" id="adjBtn" aria-expanded="false" aria-controls="adjPanel">Adjust</button>
+      </div>
+    </div>
+  </section>
+  <section class="wide adjust" id="adjPanel" aria-label="Adjust the echo" hidden>
     <section class="card" aria-labelledby="hMel">
       <h2 id="hMel">Melody</h2>
       <div class="seg" role="group" aria-label="Melody echo" id="melSeg"><button type="button" data-mel="off">Off</button><button type="button" data-mel="reply">Reply</button><button type="button" data-mel="canon">Canon</button><button type="button" data-mel="shimmer">Shimmer</button></div>
@@ -114,38 +184,23 @@ footer{color:var(--dim);font-size:14px;padding:2px 0 28px}
       <p class="desc" id="lhDesc"></p>
       <div id="lhSet"></div>
     </section>
-  </div>
-  <div class="stack">
-    <section class="card" aria-label="What's happening">
-      <div class="status"><span id="beatTxt">Listening.</span><span id="modeTxt"></span></div>
-      <canvas id="strip" aria-label="Your notes and the echo over the last 10 seconds"></canvas>
-      <div class="legend"><span><i class="sw" style="background:#e6e9ed"></i>Your right hand</span><span><i class="sw" style="background:#565e68"></i>Your left hand</span><span><i class="sw" style="background:#8d9fb2"></i>Echo</span></div>
-    </section>
-    <section class="card" aria-labelledby="hTake">
-      <h2 id="hTake">Take</h2>
-      <div class="take"><div id="takeTxt">Everything you play is kept here until you press New take.</div>
-        <div class="acts"><button class="btn" type="button" id="bBack">Listen back</button><button class="btn" type="button" id="bMe">Just me</button><button class="btn pri" type="button" id="bStop" hidden>Stop</button><button class="btn" type="button" id="bSave">Save MIDI</button><button class="btn" type="button" id="bNew">New take</button></div></div>
-      <p class="fb" id="fb" aria-live="polite"></p>
-    </section>
-    <section class="card" aria-labelledby="hSnd">
-      <h2 id="hSnd">Sound</h2>
-      <div class="row"><span class="lb">Echo volume</span><div class="range"><input id="vol" type="range" min="10" max="120" step="5" aria-label="Echo volume"><span class="val" id="volV"></span></div></div>
-      <div class="row"><span class="lb">Echo plays on</span><select id="outSel" aria-label="Echo plays on"></select><button class="btn" type="button" id="testBtn">Test</button></div>
-      <div class="row" id="fwdRow"><label class="chk"><input type="checkbox" id="fwd"> Send my notes there too (channel 1, echo on channel 2)</label></div>
-      <div class="row" id="inRow" hidden><span class="lb">Piano</span><select id="inSel" aria-label="Piano input"></select></div>
-      <div class="row"><span class="lb">Left hand ends at</span><select id="splitSel" aria-label="Left hand ends at"><option value="auto">Auto</option><option value="59">B3</option><option value="64">E4</option><option value="67">G4</option></select></div>
-      <details><summary>Hear the echo with Spitfire LABS in Cakewalk</summary><ol>
-        <li>Start loopMIDI and check it has a port.</li>
-        <li>In Cakewalk, Edit › Preferences › MIDI › Devices: untick the Roland as an input (Chrome needs it) and tick loopMIDI.</li>
-        <li>Here, set <b>Echo plays on</b> to loopMIDI and tick <b>Send my notes there too</b>.</li>
-        <li>In Cakewalk: a NOIRE track with input loopMIDI channel 1, and a LABS track with input loopMIDI channel 2. Turn on input echo for both, or arm them to record.</li>
-        <li>Turn the Roland's own volume down if you only want to hear NOIRE.</li>
-      </ol></details>
-    </section>
-  </div>
+  </section>
+  <section class="card live" aria-label="What's happening">
+    <div class="status"><span class="beat"><i id="beatDot" aria-hidden="true"></i><span id="beatTxt">Listening.</span></span><span id="modeTxt"></span></div>
+    <canvas id="strip" aria-label="Your notes and the echo over the last 10 seconds"></canvas>
+    <div class="legend"><span><i class="sw" style="background:#e6e9ed"></i>Your right hand</span><span><i class="sw" style="background:#565e68"></i>Your left hand</span><span><i class="sw" style="background:#8d9fb2"></i>Echo</span></div>
+  </section>
+  <section class="card side" aria-labelledby="hTake">
+    <button class="power" type="button" id="onBtn" aria-pressed="true"><span class="dot"></span><b id="onTxt">Echo on</b><span class="sub" id="onSub">Space bar</span></button>
+    <div class="row vol"><span class="lb">Echo volume</span><div class="range"><input id="vol" type="range" min="10" max="120" step="5" aria-label="Echo volume"><span class="val" id="volV"></span></div></div>
+    <h2 id="hTake">Take</h2>
+    <div id="takeTxt">Everything you play is kept here until you press New take.</div>
+    <div class="acts takeacts"><button class="btn" type="button" id="bBack">Listen back</button><button class="btn" type="button" id="bMe">Just me</button><button class="btn pri" type="button" id="bStop" hidden>Stop</button><button class="btn" type="button" id="bSave">Save MIDI</button><button class="btn" type="button" id="bNew">New take</button></div>
+    <p class="fb" id="fb" aria-live="polite"></p>
+  </section>
   <section class="kbwrap" aria-label="Keyboard"><div id="kb" class="kb"></div></section>
 </main>
-<footer>Test version. Open it in Chrome; your piano can’t connect inside the claude.ai preview. On Windows only one app can use the piano at a time, so close Cakewalk or untick the Roland in its MIDI settings first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer>
+<footer>Test version. Open it in Chrome; your piano can’t connect inside the claude.ai preview. On Windows only one app can use the piano at a time, so close Cakewalk or untick the Roland in its MIDI settings first.</footer>
 </div>
 <script>
 (()=>{
@@ -155,8 +210,8 @@ const framed=(()=>{try{return window.self!==window.top}catch(e){return true}})()
 const PC_EN=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],PC_FR=['Do','Do♯','Ré','Mi♭','Mi','Fa','Fa♯','Sol','La♭','La','Si♭','Si'];
 
 /* settings */
-const DEF={mel:'reply',lh:'off',vol:70,split:'auto',fr:false,out:'auto',inId:null,fwd:true,src:'rh',rub:'move',
-  reply:{oct:12,wait:1.2,auto:true,pace:1,stop:false},canon:{bars:1,oct:0},shimmer:{rep:2,gap:0.45,oct:'12'},shadow:{what:'bass',oct:12}};
+const DEF={mel:'canon',lh:'shadow',vol:70,split:'auto',fr:false,out:'auto',inId:null,fwd:true,src:'lh',rub:'move',mine:[],pianoKeys:false,lapKeys:false,adj:false,
+  reply:{oct:12,wait:1.2,auto:true,pace:1,stop:false},canon:{bars:0,oct:12},shimmer:{rep:2,gap:0.45,oct:'12'},shadow:{what:'bass',oct:24}};
 function load(){const o=JSON.parse(JSON.stringify(DEF));try{const s=JSON.parse(localStorage.getItem('ep.settings')||'null');if(s)for(const k in o){if(!(k in s))continue;if(o[k]&&typeof o[k]==='object')Object.assign(o[k],s[k]);else o[k]=s[k]}}catch(e){}if(![0,1,2].includes(o.canon.bars))o.canon.bars=1;return o}
 const S=load();
 function save(){try{localStorage.setItem('ep.settings',JSON.stringify(S))}catch(e){}}
@@ -181,7 +236,7 @@ function pad(n,v){const t=ac.currentTime,f=440*2**((n-69)/12),g=ac.createGain(),
 let midi=null,inPort=null,inName='';
 const isVirtual=name=>/loop|virtual|through|microsoft|wavetable|rtpmidi/i.test(name||'');
 async function connect(){audio();if(!navigator.requestMIDIAccess){setMidi('unsup');return}try{midi=await navigator.requestMIDIAccess();midi.onstatechange=scan;scan()}catch(e){setMidi('blocked')}}
-function scan(){const ins=[...midi.inputs.values()];const pick=ins.find(i=>i.id===S.inId)||ins.find(i=>!isVirtual(i.name))||null;ins.forEach(i=>i.onmidimessage=i===pick?onMsg:null);inPort=pick;inName=pick?pick.name:'';setMidi(pick?'ok':'none');fillPorts()}
+function scan(){const ins=[...midi.inputs.values()];const pick=ins.find(i=>i.id===S.inId)||ins.find(i=>!isVirtual(i.name))||null;ins.forEach(i=>i.onmidimessage=i===pick?onMsg:null);inPort=pick;inName=pick?pick.name:'';setMidi(pick?'ok':'none');fillPorts();labelKb()}
 function setMidi(st){const b=$('midiBtn'),h=$('help');b.classList.toggle('ok',st==='ok');b.classList.toggle('bad',st!=='ok'&&st!=='idle');$('midiTxt').textContent=st==='ok'?inName:st==='none'?'No piano found · Retry':st==='idle'?'Connect piano':'Piano not connected';const msg={none:'No piano found. Plug the USB cable into the laptop and switch the piano on. Close Cakewalk first: on Windows only one app can use the piano at a time. Then press Retry.',blocked:framed?'Your piano can’t connect inside this preview. Open julienpietri.github.io/music/echo-partner in Chrome to use it. The laptop keys and on-screen keys work here meanwhile.':'Chrome blocked the piano. Click the icon at the left of the address bar, allow MIDI devices, then press the button again.',unsup:'This browser can’t talk to a piano. Open this page in Chrome or Edge on your laptop.'}[st];h.hidden=!msg;h.textContent=msg||''}
 function outDev(){if(!midi||S.out==='laptop')return null;const outs=[...midi.outputs.values()];let d=null;if(S.out!=='auto')d=outs.find(o=>o.id===S.out)||null;else d=outs.find(o=>/loop|virtual/i.test(o.name))||outs.find(o=>inName&&o.name===inName)||null;if(d&&inPort&&isVirtual(inName)&&d.name===inName)return null;return d}
 const sameAsPiano=d=>!!(d&&inName&&d.name===inName);
@@ -189,7 +244,7 @@ const echoCh=d=>sameAsPiano(d)?0:1;
 function sendAt(d,msg,at){d.send(msg,performance.now()+Math.max(0,(at-ac.currentTime)*1000))}
 function fillPorts(){const os=$('outSel'),outs=midi?[...midi.outputs.values()]:[];const auto=outDev();let h=`<option value="auto">Auto${S.out==='auto'?' ('+(auto?esc(auto.name):'laptop sound')+')':''}</option><option value="laptop">Laptop sound</option>`;for(const o of outs)h+=`<option value="${esc(o.id)}">${esc(o.name)}</option>`;os.innerHTML=h;os.value=S.out==='laptop'||S.out==='auto'||outs.some(o=>o.id===S.out)?S.out:'auto';const d=outDev();$('fwdRow').hidden=!d||sameAsPiano(d);$('fwd').checked=!!S.fwd;const ins=midi?[...midi.inputs.values()]:[];$('inRow').hidden=ins.length<2;$('inSel').innerHTML=ins.map(i=>`<option value="${esc(i.id)}"${inPort&&i.id===inPort.id?' selected':''}>${esc(i.name)}</option>`).join('')}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function onMsg(e){if(!ac||ac.state!=='running'){if(ac)ac.resume();const h=$('help');h.hidden=false;h.dataset.k='click';h.textContent='Click anywhere on this page once, so the app is allowed to make sound.';return}const dt=e.timeStamp?(performance.now()-e.timeStamp)/1000:0,t=ac.currentTime-Math.max(0,Math.min(0.1,dt));const[s,d1,d2]=e.data,cmd=s&0xF0;if(cmd===0x90&&d2>0)noteOn(d1,d2,'midi',t);else if(cmd===0x80||(cmd===0x90&&d2===0))noteOff(d1,'midi',t);else if(cmd===0xB0&&d1===64)pedal(d2,t)}
+function onMsg(e){if(!ac||ac.state!=='running'){if(ac)ac.resume();const h=$('help');h.hidden=false;h.dataset.k='click';h.textContent='Click anywhere on this page once, so the app is allowed to make sound.';return}const dt=e.timeStamp?(performance.now()-e.timeStamp)/1000:0,t=ac.currentTime-Math.max(0,Math.min(0.1,dt));const[s,d1,d2]=e.data,cmd=s&0xF0;if(S.pianoKeys&&d1<=26&&(cmd===0x90||cmd===0x80)){if(cmd===0x90&&d2>0){const k={21:0,23:1,24:2,26:3}[d1];if(k!=null)pickTile(k);else if(d1===22)setEcho(!echoOn)}return}if(cmd===0x90&&d2>0)noteOn(d1,d2,'midi',t);else if(cmd===0x80||(cmd===0x90&&d2===0))noteOff(d1,'midi',t);else if(cmd===0xB0&&d1===64)pedal(d2,t)}
 function fwd(msg){if(!S.fwd)return;const d=outDev();if(d&&!sameAsPiano(d)){try{d.send(msg)}catch(e){}}}
 
 /* echo output */
@@ -235,16 +290,18 @@ function gridStart(orig,minT,beatOnly){const now=ac.currentTime;if(!beatLive(now
 const RP={phrase:[],lastAct:-9,lastOn:-9,gaps:[]};
 function replyWait(){if(!S.reply.auto)return S.reply.wait;const g=RP.gaps.slice(-12);if(g.length<3)return 1.5;const q=[...g].sort((a,b)=>a-b).slice(0,Math.ceil(g.length*2/3));return Math.max(1,Math.min(4,q[q.length>>1]*1.8))}
 const recent=[];let lastSrc=-9;
-function melNote(r){if(S.mel==='reply'){if(S.reply.stop)cancel('reply');if(r.on-RP.lastOn>0.06){const g=r.on-RP.lastOn;if(g<6){RP.gaps.push(g);if(RP.gaps.length>24)RP.gaps.shift()}}RP.lastOn=r.on;RP.phrase.push(r);RP.lastAct=r.on}else if(S.mel==='canon'){const D=canonDelay(r.on);push({n:fit(r.n+S.canon.oct,36,96),v:vel(r.v,0.7),at:r.on+D,src:r,scale:1,cap:3,tag:'canon'})}else if(S.mel==='shimmer'){for(let k=1;k<=S.shimmer.rep;k++){const o=S.shimmer.oct==='rise'?12*k:+S.shimmer.oct;push({n:fit(r.n+o,48,96),v:vel(r.v,0.62**k),at:r.on+k*S.shimmer.gap,src:r,scale:1,cap:Math.max(0.5,S.shimmer.gap*2),tag:'shim'})}}}
+let echoOn=true;
+function setEcho(on){echoOn=on;if(!on){panic()}const b=$('onBtn');b.setAttribute('aria-pressed',String(on));$('onTxt').textContent=on?'Echo on':'Echo off';say(on?'Echo on.':'Echo off: you play alone. Your take is still kept.');status()}
+function melNote(r){if(!echoOn)return;if(S.mel==='reply'){if(S.reply.stop)cancel('reply');if(r.on-RP.lastOn>0.06){const g=r.on-RP.lastOn;if(g<6){RP.gaps.push(g);if(RP.gaps.length>24)RP.gaps.shift()}}RP.lastOn=r.on;RP.phrase.push(r);RP.lastAct=r.on}else if(S.mel==='canon'){const D=canonDelay(r.on);push({n:fit(r.n+S.canon.oct,36,96),v:vel(r.v,0.7),at:r.on+D,src:r,scale:1,cap:3,tag:'canon'})}else if(S.mel==='shimmer'){for(let k=1;k<=S.shimmer.rep;k++){const o=S.shimmer.oct==='rise'?12*k:+S.shimmer.oct;push({n:fit(r.n+o,48,96),v:vel(r.v,0.62**k),at:r.on+k*S.shimmer.gap,src:r,scale:1,cap:Math.max(0.5,S.shimmer.gap*2),tag:'shim'})}}}
 function canonDelay(t){const beat=beatLive(t);if(S.canon.bars===0)return beat?B.pulse:0.5;return beat?S.canon.bars*(B.mt?B.mt.m:3)*B.pulse:2*S.canon.bars}
-function replyCheck(now){if(S.mel!=='reply'||RP.phrase.length<2||now-RP.lastAct<replyWait())return;let ph=RP.phrase;RP.phrase=[];const last=ph[ph.length-1].on;ph=ph.filter(r=>last-r.on<=5).slice(-10);if(ph.length<2)return;const t0=ph[0].on,hi=Math.max(...ph.map(r=>r.n)),lo=Math.min(...ph.map(r=>r.n));let o=S.reply.oct;while(hi+o>96&&o>-12)o-=12;while(lo+o<36)o+=12;const start=gridStart(t0,now+0.06,true);for(const r of ph)push({n:r.n+o,v:vel(r.v,0.8),at:start+(r.on-t0)*S.reply.pace,src:r,scale:S.reply.pace,cap:2.5,tag:'reply'})}
+function replyCheck(now){if(!echoOn||S.mel!=='reply'||RP.phrase.length<2||now-RP.lastAct<replyWait())return;let ph=RP.phrase;RP.phrase=[];const last=ph[ph.length-1].on;ph=ph.filter(r=>last-r.on<=5).slice(-10);if(ph.length<2)return;const t0=ph[0].on,hi=Math.max(...ph.map(r=>r.n)),lo=Math.min(...ph.map(r=>r.n));let o=S.reply.oct;while(hi+o>96&&o>-12)o-=12;while(lo+o<36)o+=12;const start=gridStart(t0,now+0.06,true);for(const r of ph)push({n:r.n+o,v:vel(r.v,0.8),at:start+(r.on-t0)*S.reply.pace,src:r,scale:S.reply.pace,cap:2.5,tag:'reply'})}
 
 /* left-hand mode: Shadow */
 const SH={held:new Map(),barId:0,bass:null};
-function shadowBass(g){if(S.lh!=='shadow')return;const o=S.shadow.oct,t=ac.currentTime;if(S.shadow.what==='bass'){shSet([g.low+o]);return}if(g.counted){shChord([g.low],true);return}g.counted=true;SH.barId++;for(const[n,x]of[...SH.held])if(x.seen<SH.barId-1)shOff(n,t);const b=fit(g.low+o,36,96),moved=SH.bass!=null&&SH.bass!==b;SH.bass=b;shChord([g.low],true);if(moved)for(const[n,x]of[...SH.held])if(n!==b){const seen=x.seen;shOff(n,t);shOn(n,t+0.003);SH.held.get(n).seen=seen}}
-function shadowRest(g){if(S.lh!=='shadow'||S.shadow.what!=='chord')return;shChord(g.notes,false)}
+function shadowBass(g){if(S.lh!=='shadow'||!echoOn)return;const o=S.shadow.oct,t=ac.currentTime;if(S.shadow.what==='bass'){shSet([g.low+o]);return}if(g.counted){shChord([g.low],true);return}g.counted=true;SH.barId++;for(const[n,x]of[...SH.held])if(x.seen<SH.barId-1)shOff(n,t);const b=fit(g.low+o,36,96),moved=SH.bass!=null&&SH.bass!==b;SH.bass=b;shChord([g.low],true);if(moved)for(const[n,x]of[...SH.held])if(n!==b){const seen=x.seen;shOff(n,t);shOn(n,t+0.003);SH.held.get(n).seen=seen}}
+function shadowRest(g){if(S.lh!=='shadow'||S.shadow.what!=='chord'||!echoOn)return;shChord(g.notes,false)}
 function shChord(list,isBass){const o=S.shadow.oct,t=ac.currentTime;for(const x of list){const n=fit(x+o,36,96);for(const[h]of[...SH.held]){const d=((h-n)%12+12)%12;if(d===1||d===11||(isBass&&(d===2||d===10)))shOff(h,t)}if(SH.held.has(n))SH.held.get(n).seen=SH.barId;else{shOn(n,t);SH.held.get(n).seen=SH.barId}}}
-function shadowCheck(now){if(S.lh!=='shadow'){if(SH.held.size)shSet([]);return}if(SH.held.size&&now-B.lastLH>Math.max(2.5,4*B.pulse))shSet([])}
+function shadowCheck(now){if(S.lh!=='shadow'||!echoOn){if(SH.held.size)shSet([]);return}if(SH.held.size&&now-B.lastLH>Math.max(2.5,4*B.pulse))shSet([])}
 function shSet(want){if(!want.length)SH.bass=null;want=[...new Set(want.map(n=>fit(n,36,96)))];const t=ac.currentTime;for(const n of[...SH.held.keys()])if(!want.includes(n))shOff(n,t);for(const n of want)if(!SH.held.has(n))shOn(n,t)}
 function shOn(n,t){const v=vel(40,1),d=outDev();let h='m';if(d){try{sendAt(d,[0x90|echoCh(d),n,v],t)}catch(e){h=pad(n,v)}}else h=pad(n,v);const dr={n,a:t,b:null,w:'echo'};draw.push(dr);SH.held.set(n,{h,dr});rec('app',n,v,true,t);lightOn(n,t)}
 function shOff(n,t){const x=SH.held.get(n);if(!x)return;SH.held.delete(n);if(x.h==='m'){const d=outDev();try{d&&sendAt(d,[0x80|echoCh(d),n,0],t)}catch(e){}}else x.h.stop(t);x.dr.b=t;rec('app',n,0,false,t);lightOff(n,t)}
@@ -277,18 +334,20 @@ const LO=36,HI=96,isBlack=n=>[1,3,6,8,10].includes(n%12),kels={};
 const KEYS={KeyZ:48,KeyS:49,KeyX:50,KeyD:51,KeyC:52,KeyV:53,KeyG:54,KeyB:55,KeyH:56,KeyN:57,KeyJ:58,KeyM:59,KeyQ:60,Digit2:61,KeyW:62,Digit3:63,KeyE:64,KeyR:65,Digit5:66,KeyT:67,Digit6:68,KeyY:69,Digit7:70,KeyU:71,KeyI:72,Digit9:73,KeyO:74,Digit0:75,KeyP:76};
 const LETTER={};for(const k in KEYS)if(!(KEYS[k] in LETTER))LETTER[KEYS[k]]=k.replace('Key','').replace('Digit','');
 function buildKb(){const whites=[];for(let n=LO;n<=HI;n++)if(!isBlack(n))whites.push(n);const W=100/whites.length;let h='';whites.forEach((n,i)=>{h+=`<div class="k w" data-n="${n}" style="left:${i*W}%;width:${W}%"><span class="kl"></span><span class="kn"></span></div>`});for(let n=LO;n<=HI;n++)if(isBlack(n)){const i=whites.indexOf(n-1);h+=`<div class="k b" data-n="${n}" style="left:${(i+1)*W-W*0.31}%;width:${W*0.62}%"><span class="kl"></span></div>`}const kb=$('kb');kb.innerHTML=h;kb.querySelectorAll('.k').forEach(k=>kels[k.dataset.n]=k);let down=null;kb.addEventListener('pointerdown',e=>{const k=e.target.closest('.k');if(!k)return;e.preventDefault();down=+k.dataset.n;noteOn(down,80,'screen')});const up=()=>{if(down!=null){noteOff(down,'screen');down=null}};kb.addEventListener('pointerup',up);kb.addEventListener('pointerleave',up);kb.addEventListener('pointercancel',up);labelKb()}
-function labelKb(){for(const n in kels){const s=kels[n].querySelector('.kn');if(s)s.textContent=pcName(+n)+(n%12===0?Math.floor(n/12)-1:'');kels[n].querySelector('.kl').textContent=LETTER[n]||''}}
+const lapPiano=()=>!inPort||S.lapKeys;
+function labelKb(){const lp=lapPiano();for(const n in kels){const s=kels[n].querySelector('.kn');if(s)s.textContent=pcName(+n)+(n%12===0?Math.floor(n/12)-1:'');kels[n].querySelector('.kl').textContent=lp?(LETTER[n]||''):''}const sc='Laptop keys: 1 to '+Math.min(8,tiles().length)+' pick a setup, Space turns the echo on or off, L listens back, N starts a new take.';$('keysHint').textContent=lp?(inPort?'':'No piano: the Z row plays from C3, the Q row from C4. Space: echo on/off.'):sc;$('lapNote').textContent=inPort?'With the piano connected, the laptop keys are shortcuts: '+sc.replace('Laptop keys: ','').replace(/^1/,'1'):'No piano connected, so the laptop keys play notes: the Z row from C3, the Q row from C4.';$('onSub').textContent=S.pianoKeys?'Space bar · low A♯':'Space bar'}
 function keyEl(n,cls,on){kels[n]?.classList.toggle(cls,on)}
-document.addEventListener('keydown',e=>{if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const n=KEYS[e.code];if(n!=null){e.preventDefault();noteOn(n,80,'keys')}});
-document.addEventListener('keyup',e=>{const n=KEYS[e.code];if(n!=null)noteOff(n,'keys')});
+document.addEventListener('keydown',e=>{if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.code==='Space'){if(e.target.tagName==='BUTTON')return;e.preventDefault();audio();setEcho(!echoOn);return}if(e.code==='Escape'){stopPlay();return}if(lapPiano()){const n=KEYS[e.code];if(n!=null){e.preventDefault();noteOn(n,80,'keys')}return}const m=/^Digit([1-8])$/.exec(e.code);if(m){e.preventDefault();pickTile(+m[1]-1);return}if(e.code==='KeyL'){playTake(false);return}if(e.code==='KeyN'){newTake();return}});
+document.addEventListener('keyup',e=>{const n=KEYS[e.code];if(n!=null&&liveV.has(n))noteOff(n,'keys')});
 window.addEventListener('blur',()=>{for(const n of[...active.keys()])if(liveV.has(n))noteOff(n,'keys')});
 
 /* live strip */
 const cv=$('strip'),cx=cv.getContext('2d');
-function frame(){const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);const now=ac?ac.currentTime:0,span=10,x0=W-14,px=(x0-8)/span,lo=33,hi=100,y=n=>H-12-(n-lo)/(hi-lo)*(H-24);cx.strokeStyle='#22272d';cx.lineWidth=1;for(const c of[48,60,72,84]){cx.beginPath();cx.moveTo(0,y(c)+0.5);cx.lineTo(W,y(c)+0.5);cx.stroke()}cx.fillStyle='#4d5560';cx.font='11px Lato,system-ui,sans-serif';for(const c of[48,60,72,84])cx.fillText(pcName(c)+(c/12-1),4,y(c)-3);if(ac&&beatLive(now)){for(let k=-Math.ceil(span/B.pulse);k<=2;k++){const t=B.lastBeat+k*B.pulse;if(t>now+0.05)break;const x=x0-(now-t)*px;if(x<0)continue;const dn=B.mt&&((B.idx+k-B.mt.p)%B.mt.m+B.mt.m)%B.mt.m===0;cx.fillStyle=dn?'#6c7580':'#353c44';cx.fillRect(x,H-(dn?10:6),1.5,dn?10:6)}}for(let i=draw.length-1;i>=0;i--){const d=draw[i],b=d.b==null?now:d.b;if(now-b>span){if(d.b!=null)draw.splice(i,1);continue}const xa=Math.max(0,x0-(now-d.a)*px),xb=x0-(now-Math.min(b,now))*px;if(d.a>now)continue;cx.fillStyle=d.w==='rh'?'#e6e9ed':d.w==='lh'?'#565e68':'#8d9fb2';cx.globalAlpha=d.w==='echo'?0.9:1;cx.fillRect(xa,y(d.n)-2.5,Math.max(2,xb-xa),5)}cx.globalAlpha=1;cx.fillStyle='#3a414a';cx.fillRect(x0,0,1,H);requestAnimationFrame(frame)}
+function frame(){const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);const now=ac?ac.currentTime:0,span=10,x0=W-14,px=(x0-8)/span,lo=33,hi=100,y=n=>H-12-(n-lo)/(hi-lo)*(H-24);cx.strokeStyle='#22272d';cx.lineWidth=1;for(const c of[48,60,72,84]){cx.beginPath();cx.moveTo(0,y(c)+0.5);cx.lineTo(W,y(c)+0.5);cx.stroke()}cx.fillStyle='#4d5560';cx.font='11px Lato,system-ui,sans-serif';for(const c of[48,60,72,84])cx.fillText(pcName(c)+(c/12-1),4,y(c)-3);if(ac&&beatLive(now)){for(let k=-Math.ceil(span/B.pulse);k<=2;k++){const t=B.lastBeat+k*B.pulse;if(t>now+0.05)break;const x=x0-(now-t)*px;if(x<0)continue;const dn=B.mt&&((B.idx+k-B.mt.p)%B.mt.m+B.mt.m)%B.mt.m===0;cx.fillStyle=dn?'#6c7580':'#353c44';cx.fillRect(x,H-(dn?10:6),1.5,dn?10:6)}}for(let i=draw.length-1;i>=0;i--){const d=draw[i],b=d.b==null?now:d.b;if(now-b>span){if(d.b!=null)draw.splice(i,1);continue}const xa=Math.max(0,x0-(now-d.a)*px),xb=x0-(now-Math.min(b,now))*px;if(d.a>now)continue;cx.fillStyle=d.w==='rh'?'#e6e9ed':d.w==='lh'?'#565e68':'#8d9fb2';cx.globalAlpha=d.w==='echo'?0.9:1;cx.fillRect(xa,y(d.n)-2.5,Math.max(2,xb-xa),5)}cx.globalAlpha=1;cx.fillStyle='#3a414a';cx.fillRect(x0,0,1,H);beatLight(now);requestAnimationFrame(frame)}
+const bd=$('beatDot');function beatLight(now){let on=false,dn=false;if(ac&&echoOn!==undefined&&beatLive(now)){const k=Math.floor((now-B.lastBeat)/B.pulse+1e-6),t=B.lastBeat+k*B.pulse;if(now-t<0.09){on=true;dn=!!(B.mt&&((B.idx+k-B.mt.p)%B.mt.m+B.mt.m)%B.mt.m===0)}}bd.classList.toggle('on',on&&!dn);bd.classList.toggle('down',on&&dn)}
 
 /* status lines */
-function status(){const now=ac?ac.currentTime:0;$('beatTxt').innerHTML=ac&&beatLive(now)?`Following your left hand: <b>${Math.round(60/B.pulse)} bpm</b>${B.mt&&B.mt.sc>0?`, ${B.mt.m} beats a bar`:''}`:'Listening. Your left hand sets the beat.';let m='';if(S.mel==='reply')m=S.reply.auto?(RP.gaps.length<3?'Answers after a 1.5 s pause until it learns your speed':`Answers after a ${replyWait().toFixed(1)} s pause, learned from your playing`):`Answers after a ${S.reply.wait.toFixed(1)} s pause`;else if(S.mel==='canon'){const D=ac&&beatLive(now)?canonDelay(now):null;m=`Comes in ${['1 beat','1 bar','2 bars'][S.canon.bars]} later`+(D?` (${D.toFixed(2)} s)`:', on a guessed beat until it hears your left hand')}if(S.mel!=='off'&&ac&&now-lastSrc>8&&now-Math.max(B.lastLH,lastRHon)<2)m=S.src==='rh'?'Nothing to echo: everything you play counts as left hand. Set Echoes to Left hand or Both.':'Nothing to echo: everything you play counts as right hand. Set Echoes to Right hand or Both.';else if(S.mel==='shimmer')m=`${S.shimmer.rep} echo${S.shimmer.rep>1?'es':''}, ${S.shimmer.gap.toFixed(2)} s apart`;$('modeTxt').textContent=m;updTake()}
+function status(){const now=ac?ac.currentTime:0;$('beatTxt').innerHTML=ac&&beatLive(now)?`Following your left hand: <b>${Math.round(60/B.pulse)} bpm</b>${B.mt&&B.mt.sc>0?`, ${B.mt.m} beats a bar`:''}`:'Listening. Your left hand sets the beat.';let m='';if(S.mel==='reply')m=S.reply.auto?(RP.gaps.length<3?'Answers after a 1.5 s pause until it learns your speed':`Answers after a ${replyWait().toFixed(1)} s pause, learned from your playing`):`Answers after a ${S.reply.wait.toFixed(1)} s pause`;else if(S.mel==='canon'){const D=ac&&beatLive(now)?canonDelay(now):null;m=`Comes in ${['1 beat','1 bar','2 bars'][S.canon.bars]} later`+(D?` (${D.toFixed(2)} s)`:', on a guessed beat until it hears your left hand')}if(S.mel!=='off'&&ac&&now-lastSrc>8&&now-Math.max(B.lastLH,lastRHon)<2)m=S.src==='rh'?'Nothing to echo: everything you play counts as left hand. Set Echoes to Left hand or Both.':'Nothing to echo: everything you play counts as right hand. Set Echoes to Right hand or Both.';else if(S.mel==='shimmer')m=`${S.shimmer.rep} echo${S.shimmer.rep>1?'es':''}, ${S.shimmer.gap.toFixed(2)} s apart`;$('modeTxt').textContent=echoOn?m:'Echo is off. Press Space or the button to turn it back on.';updTake()}
 setInterval(status,400);
 
 /* controls */
@@ -297,9 +356,17 @@ const PRESETS={
  answer:{name:'Answer',line:'Leave gaps, it replies',desc:'Play a melody and leave gaps. After each gap, the end of your phrase comes back an octave up. A soft copy of your left-hand chord is held under you.',set:{mel:'reply',src:'rh',rub:'move',lh:'shadow',reply:{oct:12,auto:true,pace:1,stop:false},shadow:{what:'chord',oct:12}}},
  round:{name:'Round',line:'Melody comes back a bar later',desc:'Your melody comes back one bar later at the same height, under what you play next, like a round. Keep the melody slow and simple.',set:{mel:'canon',src:'rh',rub:'move',lh:'off',canon:{bars:1,oct:0}}},
  glow:{name:'Glow',line:'Each note rings higher',desc:'Each melody note rings twice, an octave up and softer. Works best with slow notes and space.',set:{mel:'shimmer',src:'rh',rub:'move',lh:'off',shimmer:{rep:2,gap:0.45,oct:'12'}}}};
+function snap(){return{mel:S.mel,src:S.src,rub:S.rub,lh:S.lh,reply:{...S.reply},canon:{...S.canon},shimmer:{...S.shimmer},shadow:{...S.shadow}}}
+function tiles(){return[...Object.entries(PRESETS).map(([k,p])=>({id:k,name:p.name,line:p.line,desc:p.desc,set:p.set})),...S.mine.map((m,i)=>({id:'m'+i,i,name:m.name,line:'Your setup',desc:'Your own setup.',set:m.set,mine:true}))]}
+function setOn(p){for(const a in p){if(typeof p[a]==='object'){for(const b in p[a]){if(a==='reply'&&b==='wait'&&S.reply.auto)continue;if(String(S[a][b])!==String(p[a][b]))return false}}else if(S[a]!==p[a])return false}return true}
+function applySet(p){for(const a in p){if(typeof p[a]==='object')Object.assign(S[a],p[a]);else S[a]=p[a]}save();cancel();RP.phrase=[];renderModes()}
+function pickTile(i){const t=tiles()[i];if(!t)return;applySet(t.set);const el=document.querySelector(`[data-tile="${i}"]`);if(el){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}say(t.name+' is on.')}
+const HAND={rh:'right hand',lh:'left hand',both:'both hands'},HIGH={'0':'at the same height','12':'an octave up','24':'two octaves up','-12':'an octave down','rise':'higher each time'};
+function summary(){const h=HAND[S.src];let t='';if(S.mel==='reply')t=`Reply: after a ${S.reply.auto?'gap (it learns how long)':S.reply.wait.toFixed(1)+' s gap'}, the end of your ${h} phrase comes back ${HIGH[S.reply.oct]}${S.reply.pace>1?', a bit slower':''}.`;else if(S.mel==='canon')t=`Canon: your ${h} comes back ${['1 beat','1 bar','2 bars'][S.canon.bars]} later, ${HIGH[S.canon.oct]}.`;else if(S.mel==='shimmer')t=`Shimmer: each note of your ${h} rings ${S.shimmer.rep===1?'once more':S.shimmer.rep+' more times'}, ${HIGH[S.shimmer.oct]}.`;else t='Melody: nothing echoed.';if(S.lh==='shadow')t+=` Shadow: your ${S.shadow.what==='bass'?'bass line':'whole left hand'} held ${S.shadow.oct===12?'an octave':'two octaves'} up.`;return t}
 function presetOn(k){const p=PRESETS[k].set;for(const a in p){if(typeof p[a]==='object'){for(const b in p[a])if(String(S[a][b])!==String(p[a][b]))return false}else if(S[a]!==p[a])return false}return true}
 function applyPreset(k){const p=PRESETS[k].set;for(const a in p){if(typeof p[a]==='object')Object.assign(S[a],p[a]);else S[a]=p[a]}save();cancel();RP.phrase=[];renderModes()}
-function renderPresets(){let on=null;$('presets').innerHTML=Object.entries(PRESETS).map(([k,p])=>{const a=presetOn(k);if(a)on=p;return`<button type="button" class="pre" data-pre="${k}" aria-pressed="${a}"><b>${p.name}</b><span>${p.line}</span></button>`}).join('');$('presetDesc').textContent=on?on.desc:'Pick a starting point, then change anything below. Your own mix of settings is kept.'}
+let delAsk=-1;
+function renderPresets(){let on=null;$('presets').innerHTML=tiles().map((t,i)=>{const a=setOn(t.set);if(a&&!on)on=t;return`<button type="button" class="pre" data-tile="${i}" aria-pressed="${a}"><span class="num">${i+1}</span><b>${esc(t.name)}</b><span>${t.line}</span>${t.mine?`<span class="del" data-del="${t.i}" role="button" tabindex="0">${delAsk===t.i?'Remove?':'remove'}</span>`:''}</button>`}).join('');$('presetDesc').textContent=on?on.desc:'Your own mix. Save it to keep it as a button.';$('summary').textContent=summary();$('mineRow').hidden=!!on||S.mine.length>=4}
 const DESC={off:'Nothing echoed.',reply:'Leave a gap and it answers: the end of your last phrase comes back, softer and higher, on your beat. On Auto it learns how long your gaps between notes are, and waits a bit longer than that.',canon:'What you play comes back a beat, a bar or two bars later, softly, so it overlaps with what you play next. Timing comes from your left hand.',shimmer:'Each note rings again a few times, higher and softer.'};
 const LHDESC={off:'Nothing added under your left hand.',shadow:'Holds your own left-hand notes higher up as a soft bed. Bass line: one note that moves with your bass. Whole left hand: your chord, played again softly when the bass moves.'};
 const segH=(path,opts,cur)=>`<div class="seg" role="group">${opts.map(([v,l])=>`<button type="button" data-set="${path}" data-v="${v}" aria-pressed="${String(cur)===String(v)}">${l}</button>`).join('')}</div>`;
@@ -307,7 +374,7 @@ const rangeH=(path,min,max,step,cur,unit)=>`<div class="range"><input type="rang
 const rowH=(lb,inner)=>`<div class="row"><span class="lb">${lb}</span>${inner}</div>`;
 function renderModes(){renderPresets();document.querySelectorAll('[data-mel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mel===S.mel)));document.querySelectorAll('[data-lh]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lh===S.lh)));$('melDesc').textContent=DESC[S.mel];$('lhDesc').textContent=LHDESC[S.lh];let h='';if(S.mel==='reply')h=rowH('Answer',segH('reply.oct',[[12,'Octave up'],[0,'Same'],[24,'Two up']],S.reply.oct))+rowH('After a pause of',segH('reply.auto',[[true,'Auto'],[false,'Fixed']],S.reply.auto)+(S.reply.auto?'':rangeH('reply.wait',0.5,4,0.1,S.reply.wait,'s')))+rowH('Speed',segH('reply.pace',[[1,'Same'],[1.25,'A bit slower']],S.reply.pace))+`<div class="row"><label class="chk"><input type="checkbox" data-set="reply.stop"${S.reply.stop?' checked':''}> Stop answering when I play again</label></div>`;else if(S.mel==='canon')h=rowH('Comes in',segH('canon.bars',[[0,'1 beat later'],[1,'1 bar later'],[2,'2 bars later']],S.canon.bars))+rowH('Height',segH('canon.oct',[[0,'Same'],[12,'Octave up'],[-12,'Octave down']],S.canon.oct));else if(S.mel==='shimmer')h=rowH('Echoes',segH('shimmer.rep',[[1,'1'],[2,'2'],[3,'3']],S.shimmer.rep))+rowH('Gap',rangeH('shimmer.gap',0.2,1.2,0.05,S.shimmer.gap,'s'))+rowH('Height',segH('shimmer.oct',[['12','Octave up'],['24','Two up'],['rise','Rising']],S.shimmer.oct));if(S.mel!=='off')h=rowH('Echoes',segH('src',[['rh','Right hand'],['lh','Left hand'],['both','Both']],S.src))+h+rowH('If an echo rubs',segH('rub',[['move','Move it'],['skip','Skip it'],['keep','Keep it']],S.rub));$('melSet').innerHTML=h;$('lhSet').innerHTML=S.lh==='shadow'?rowH('Holds',segH('shadow.what',[['bass','Your bass line'],['chord','Your whole left hand']],S.shadow.what))+rowH('Height',segH('shadow.oct',[[12,'Octave up'],[24,'Two up']],S.shadow.oct)):'';$('vol').value=S.vol;$('volV').textContent=S.vol+'%';$('splitSel').value=S.split;$('nEn').setAttribute('aria-pressed',String(!S.fr));$('nFr').setAttribute('aria-pressed',String(S.fr));status()}
 function setPath(path,raw){const[a,b]=path.split('.');const obj=b==null?S:S[a],k=b==null?a:b,cur=obj[k];obj[k]=typeof cur==='number'?+raw:typeof cur==='boolean'?(raw===true||raw==='true'):raw;save()}
-document.addEventListener('click',e=>{const pr=e.target.closest('[data-pre]');if(pr){applyPreset(pr.dataset.pre);return}const m=e.target.closest('[data-mel]');if(m){S.mel=m.dataset.mel;cancel();RP.phrase=[];save();renderModes();return}const l=e.target.closest('[data-lh]');if(l){S.lh=l.dataset.lh;save();renderModes();return}const s=e.target.closest('button[data-set]');if(s){setPath(s.dataset.set,s.dataset.v);renderModes()}});
+document.addEventListener('click',e=>{const dl=e.target.closest('[data-del]');if(dl){const i=+dl.dataset.del;if(delAsk===i){S.mine.splice(i,1);delAsk=-1;save();say('Setup removed.')}else delAsk=i;renderPresets();return}const tl=e.target.closest('[data-tile]');if(tl){delAsk=-1;pickTile(+tl.dataset.tile);return}const m=e.target.closest('[data-mel]');if(m){S.mel=m.dataset.mel;cancel();RP.phrase=[];save();renderModes();return}const l=e.target.closest('[data-lh]');if(l){S.lh=l.dataset.lh;save();renderModes();return}const s=e.target.closest('button[data-set]');if(s){setPath(s.dataset.set,s.dataset.v);renderModes()}});
 document.addEventListener('input',e=>{const el=e.target;if(el.matches('input[type=range][data-set]')){setPath(el.dataset.set,el.value);el.nextElementSibling.textContent=(+el.value).toFixed(2).replace(/0$/,'')+' s'}});
 document.addEventListener('change',e=>{const el=e.target;if(el.matches('input[type=checkbox][data-set]'))setPath(el.dataset.set,el.checked)});
 $('vol').addEventListener('input',e=>{S.vol=+e.target.value;$('volV').textContent=S.vol+'%';save()});
@@ -317,6 +384,15 @@ $('inSel').addEventListener('change',e=>{S.inId=e.target.value;save();if(midi)sc
 $('fwd').addEventListener('change',e=>{S.fwd=e.target.checked;save()});
 $('testBtn').addEventListener('click',()=>{audio();const t=ac.currentTime+0.05;[72,79,84,79,76].forEach((n,i)=>{const at=t+i*0.3;eOn(n,56,at);eOff(n,at+0.5);lightOn(n,at);lightOff(n,at+0.5)});const d=outDev();say('Test playing on: '+(d?d.name+(echoCh(d)?', channel 2':', channel 1'):'laptop sound'))});
 $('midiBtn').addEventListener('click',connect);
+$('onBtn').addEventListener('click',()=>{audio();setEcho(!echoOn)});
+function togglePanel(btn,panel,key){const open=$(panel).hidden;$(panel).hidden=!open;$(btn).setAttribute('aria-expanded',String(open));if(key){S[key]=open;save()}}
+$('adjBtn').addEventListener('click',()=>{togglePanel('adjBtn','adjPanel','adj');$('adjBtn').textContent=$('adjPanel').hidden?'Adjust':'Hide adjust'});
+$('setBtn').addEventListener('click',()=>togglePanel('setBtn','setPanel'));
+$('setClose').addEventListener('click',()=>togglePanel('setBtn','setPanel'));
+$('mineSave').addEventListener('click',()=>{if(S.mine.length>=4){say('You already have 4 setups. Remove one first.');return}const name=($('mineName').value||'').trim()||'My setup '+(S.mine.length+1);S.mine.push({name,set:snap()});$('mineName').value='';save();renderModes();labelKb();say(`Saved “${name}” as button ${tiles().length}.`)});
+$('mineName').addEventListener('keydown',e=>{if(e.key==='Enter')$('mineSave').click()});
+$('pianoKeys').addEventListener('change',e=>{S.pianoKeys=e.target.checked;save();labelKb()});
+$('lapKeys').addEventListener('change',e=>{S.lapKeys=e.target.checked;save();labelKb()});
 $('nEn').addEventListener('click',()=>{S.fr=false;save();labelKb();renderModes()});
 $('nFr').addEventListener('click',()=>{S.fr=true;save();labelKb();renderModes()});
 $('bBack').addEventListener('click',()=>playTake(false));
@@ -327,9 +403,10 @@ $('bNew').addEventListener('click',newTake);
 document.addEventListener('pointerdown',()=>{audio();const h=$('help');if(h.dataset.k==='click'){h.hidden=true;h.dataset.k=''}});
 if(framed)$('bSave').title='Saving MIDI doesn’t work inside the claude.ai preview.';
 
+$('pianoKeys').checked=S.pianoKeys;$('lapKeys').checked=S.lapKeys;if(S.adj){$('adjPanel').hidden=false;$('adjBtn').setAttribute('aria-expanded','true');$('adjBtn').textContent='Hide adjust'}
 buildKb();renderModes();fillPorts();updTake();setMidi('idle');requestAnimationFrame(frame);
 if(navigator.requestMIDIAccess&&!framed)connect();
-window.__ep={noteOn,noteOff,pedal,get take(){return take},B,S,audio,panic,get ac(){return ac},get skipped(){return skipped+'/moved '+moved}};
+window.__ep={noteOn,noteOff,pedal,get take(){return take},B,S,audio,panic,get ac(){return ac},get skipped(){return skipped+'/moved '+moved},pickTile,setEcho,get echoOn(){return echoOn},onMsg};
 })();
 </script>
 </body>
