@@ -119,6 +119,7 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
     <div class="dia" id="dia"></div>
     <div class="map" id="map"></div>
     <div class="st" id="st" aria-live="polite"></div>
+    <div class="row"><button type="button" class="btn" id="bLearn" hidden>Learn the chords first</button></div>
     <div class="row"><div class="seg" role="group" aria-label="What you play" id="modes"></div></div>
     <div class="go"><button type="button" class="btn pri" id="bGo">Start</button><button type="button" class="btn" id="bHear">Hear it</button>
       <div class="spd"><button type="button" class="btn" id="sDn" aria-label="Slower">−</button><b id="sV"></b><button type="button" class="btn" id="sUp" aria-label="Faster">+</button><span class="lead" style="margin:0" id="sG"></span></div></div>
@@ -129,6 +130,7 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
     <section class="card" aria-labelledby="hE"><h2 id="hE">Exercises</h2><div class="grid" id="grid"></div><p class="desc" style="margin-bottom:0">The number is your best clean speed with both hands. Practised today: <span id="min"></span>.</p></section>
     <section class="card" aria-labelledby="hS"><h2 id="hS">Settings</h2>
       <div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="auto"> Play the exercise again by itself</label></div>
+      <div class="row"><label class="chk"><input type="checkbox" id="voice"> Say the chords out loud</label></div>
       <div class="row"><span class="lb">Key</span><select id="key" aria-label="Key"></select></div>
       <div class="row"><span class="lb">Volume</span><div class="range"><input id="vol" type="range" min="30" max="130" step="5" aria-label="Volume"><span class="val" id="volV"></span></div></div>
       <div class="row"><span class="lb">Plays on</span><select id="outSel" aria-label="Plays on"></select></div>
@@ -139,13 +141,13 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
 </main>
 </div>
 <section class="kbwrap" aria-label="Keyboard"><div class="wrap" style="overflow-x:auto"><div id="kb" class="kb"></div></div></section>
-<div class="wrap"><footer style="padding-top:14px">Test version 7. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
+<div class="wrap"><footer style="padding-top:14px">Test version 8. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
 <script>
 (()=>{
 'use strict';
 const $=id=>document.getElementById(id);
 const framed=(()=>{try{return window.self!==window.top}catch(e){return true}})();
-const S={vol:100,fr:false,out:'auto',inId:null,ex:'23a',mode:'L',auto:true,key:0};
+const S={vol:100,fr:false,out:'auto',inId:null,ex:'23a',mode:'L',auto:true,voice:true,key:0};
 try{Object.assign(S,JSON.parse(localStorage.getItem('pr.settings')||'{}'))}catch(e){}
 function save(){try{localStorage.setItem('pr.settings',JSON.stringify(S))}catch(e){}}
 /* note names: flats in flat keys, sharps in sharp keys */
@@ -401,7 +403,7 @@ function judge(E,mode,T,raw,start){
 const active=new Map(),liveV=new Map();let P=null,last=null,res=null,wait=0,curBar=0;
 function noteOn(n,v,src,t){audio();t=t==null?ac.currentTime:t;
   if(src!=='midi'){liveV.get(n)?.stop(ac.currentTime);liveV.set(n,voice(n,v,ac.currentTime,null))}
-  keyEl(n,'down',true);const r={n,v,t,off:null};active.set(n,r);if(!P||P.mode==='H')return;
+  keyEl(n,'down',true);const r={n,v,t,off:null};active.set(n,r);if(Q){heard();return}if(!P||P.mode==='H')return;
   if(P.sent.some(x=>x.n===n&&Math.abs(x.at-t)<.08))return;
   /* both hands: nothing counts until the two first keys land together */
   if(P.mode==='B'&&!P.on){const x=P.E.bar(0),f=[x.L[0],x.R[0]],o=P.first;if(!f.includes(n))return;if(o&&o.n!==n&&t-o.t<.18){P.on=true;P.t0=P.t1=o.t;P.notes.push(o,r);P.F=follow(P.E);P.F.push(o);P.F.push(r);res=null;setBar(0,true);status();dot('L',0,'on');dot('R',0,'on')}else P.first=r;return}
@@ -412,7 +414,7 @@ function noteOn(n,v,src,t){audio();t=t==null?ac.currentTime:t;
   if(P.mode==='B'&&P.notes.length===4){const q=P.notes,x=P.E.bar(0);if(q[3].t-q[2].t<.1&&q[2].t-q[1].t>P.T*.6&&q[2].n!==q[3].n&&[q[2].n,q[3].n].every(n=>n===x.L[0]||n===x.R[0])){q.splice(0,2);P.t0=P.t1=q[0].t;P.F=follow(P.E);q.forEach(x=>P.F.push(x));setBar(0,true);dot('L',0,'on');dot('R',0,'on');return}}
   if(P.mode==='B'){const m=P.F.push(r);setBar(P.F.b);if(m)dot(m.h,m.i,'on');if(P.F.done&&!P.end)P.end=t+.4;return}
   hitDot(n)}
-function noteOff(n,src,t){if(!ac)return;t=t==null?ac.currentTime:t;if(src!=='midi'&&liveV.has(n)){liveV.get(n).stop(ac.currentTime);liveV.delete(n)}keyEl(n,'down',false);const r=active.get(n);if(r){r.off=t;active.delete(n)}}
+function noteOff(n,src,t){if(!ac)return;t=t==null?ac.currentTime:t;if(src!=='midi'&&liveV.has(n)){liveV.get(n).stop(ac.currentTime);liveV.delete(n)}keyEl(n,'down',false);const r=active.get(n);if(r){r.off=t;active.delete(n)}if(Q)heard()}
 function pedal(){}
 function start(mode,keep){stop();audio();wait=0;if(!keep)res=null;const E=exo(S.ex),T=60/pg().v,list=[],t0=ac.currentTime+.35,n=mode==='H'?BARS:mode==='B'?0:LEAD;
   const put=(b,bi,hs)=>{const x=E.bar(bi);for(const h of hs)x[h].forEach((k,i)=>list.push({t:t0+(b+i/x[h].length)*T,n:k,v:(h==='L'?54:64)+(i?0:10),d:T/x[h].length*.88,h,i,b:bi}))};
@@ -420,8 +422,8 @@ function start(mode,keep){stop();audio();wait=0;if(!keep)res=null;const E=exo(S.
   if(mode==='L'||mode==='R')for(let b=0;b<BARS;b++)put(n+b,b,mode==='L'?'R':'L');
   list.sort((a,b)=>a.t-b.t);
   P={mode,E,T,t0,t1:t0+n*T,list,i:0,d:outDev(),off:[],voices:[],used:new Set(),sent:[],timers:[],notes:[],end:mode==='H'?t0+BARS*T+.3:mode==='B'?0:t0+(n+BARS)*T+.35,said:'',on:false,early:0,other:0};setBar(0);render()}
-function stop(){wait=0;if(!P)return;const p=P;P=null;p.timers.forEach(clearTimeout);for(const n in kels)keyEl(n,'echo',false);if(p.d){const at=performance.now()+140;try{for(const n of p.used)p.d.send([0x80,n,0],at)}catch(e){}}else p.voices.forEach(v=>{try{v.stop(ac.currentTime)}catch(e){}})}
-function tick(){if(!ac)return;const now=ac.currentTime;
+function stop(){wait=0;if(Q){Q=null;try{speechSynthesis.cancel()}catch(e){}}if(!P)return;const p=P;P=null;p.timers.forEach(clearTimeout);for(const n in kels)keyEl(n,'echo',false);if(p.d){const at=performance.now()+140;try{for(const n of p.used)p.d.send([0x80,n,0],at)}catch(e){}}else p.voices.forEach(v=>{try{v.stop(ac.currentTime)}catch(e){}})}
+function tick(){if(!ac)return;const now=ac.currentTime;if(Q){learnTick(now);return}
   if(wait&&!P){const s=Math.ceil(wait-now);if(now>=wait){start(S.mode,S.mode==='B');return}const e=$('cd');if(e)e.textContent=S.mode==='B'?'':`Again in ${s}. The space bar stops it.`;return}
   if(!P)return;const p=P,ahead=now+.12;
   while(p.i<p.list.length&&p.list[p.i].t<ahead){const e=p.list[p.i++],at=Math.max(now,e.t),v=Math.max(1,Math.min(127,Math.round(e.v*S.vol/100)));
@@ -442,6 +444,28 @@ function path(r,p,K){const E=p.E,f=[],F=p.F;
   const o=Object.keys(F.pos).find(b=>F.pos[b].length);if(o!=null&&E.s==='c')f.unshift(`${chName(E,+o)}: same chord, but in another place on the keyboard. Here it’s ${E.bar(+o).R.filter((n,i,a)=>a.indexOf(n)===i).map(reg).join(' ')}, so your hand barely moves.`);
   if(F.b<BARS-1)f.unshift(`You got to bar ${F.b+1} of ${BARS}.`);
   r.f=[...f,...(F.b<BARS-1?[]:r.f)];const n=K.stops.length+F.again;if(F.b<BARS-1||n>3)r.grade='m';else if(n&&r.grade==='c')r.grade='n'}
+/* ===== learning the chords with your eyes on the keys =====
+   The app says what moves and plays it; it goes on when you hold the right keys. Four times round:
+   right hand with help, right hand by name, both hands with help, both hands by name. */
+const uq=a=>[...new Set(a)].sort((p,q)=>p-q);
+const FRV=()=>S.fr;
+const vn=n=>pcName(n).replace('♭',FRV()?' bémol':' flat').replace('♯',FRV()?' dièse':' sharp').replace('é','é');
+const vc=i=>vn(CHORDS[i][0]+ +S.key)+(CHORDS[i][1]==='m'?(FRV()?' mineur':' minor'):'');
+let voice1=null;
+function speak(t){if(!S.voice||!('speechSynthesis'in window))return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=FRV()?'fr-FR':'en-US';u.rate=1;window.__said=t;voice1=u;speechSynthesis.speak(u)}catch(e){}}
+function moves(E,p,i){const r=uq(E.on(i).R);if(p==null||p===i)return{stay:[],go:r.map(n=>[null,n])};const o=uq(E.on(p).R),a=o.filter(n=>!r.includes(n)),b=r.filter(n=>!o.includes(n));return{stay:r.filter(n=>o.includes(n)),go:b.map((n,k)=>[a[k]??null,n])}}
+function moveText(E,p,i,f){const m=moves(E,p,i),fr=f===vn&&FRV();if(!m.go.some(g=>g[0]!=null))return m.go.map(g=>f(g[1])).join(', ')+'.';
+  return(m.stay.length?(fr?'Garde ':'Keep ')+m.stay.map(f).join(fr?', et ':', and ')+'. ':'')+m.go.map(([a,b])=>a==null?f(b):`${f(a)}, ${b>a?(fr?'monte à':'up to'):(fr?'descend à':'down to')} ${f(b)}`).join('. ')+'.'}
+let Q=null;
+function learn(){halt();audio();const E=exo(S.ex),st=[];for(let k=0;k<4;k++)E.Q.forEach((c,j)=>st.push({k,c,p:j||k?E.Q[(j+E.Q.length-1)%E.Q.length]:null,both:k>1,help:k%2===0}));Q={E,st,i:0,t:ac.currentTime,times:[],due:0,said:0};ask();render()}
+const need=()=>{const s=Q.st[Q.i],x=Q.E.on(s.c);return uq(s.both?[...x.L,...x.R]:x.R)};
+function ask(again){const s=Q.st[Q.i],E=Q.E,L=uq(E.on(s.c).L),l=FRV()?'Main gauche : ':'Left hand: ';curBar=E.Q.indexOf(s.c)*2;
+  speak(vc(s.c)+'. '+(s.help||again?(s.k===2?l+L.map(vn).join(', ')+'.':moveText(E,s.p,s.c,vn)+(again&&s.both?' '+l+L.map(vn).join(', ')+'.':'')):''));
+  Q.said=ac.currentTime;if(s.help||again)chime(need().filter(n=>!active.has(n)),.9)}
+function chime(ns,wait){const d=outDev(),t=ac.currentTime+wait;ns.forEach((n,i)=>{const at=t+i*.16,v=Math.max(1,Math.min(127,Math.round(48*S.vol/100)));if(d){try{sendAt(d,[0x90,n,v],at);sendAt(d,[0x80,n,0],at+.7)}catch(e){}}else voice(n,v,at,.7);Q.busy=at+.8})}
+function heard(){if(!Q||Q.due)return;const w=need();if(w.every(n=>active.has(n))&&[...active.keys()].every(n=>w.includes(n))){const now=ac.currentTime;Q.times.push({c:Q.st[Q.i].c,p:Q.st[Q.i].p,k:Q.st[Q.i].k,s:now-Q.said});Q.due=now+.35}}
+function learnTick(now){if(Q.due){if(now<Q.due)return;Q.due=0;Q.i++;if(Q.i>=Q.st.length){const q=Q;Q=null;const t=q.times.filter(x=>x.k%2&&x.p!=null&&x.p!==x.c),w=t.sort((a,b)=>b.s-a.s)[0];res={learnt:true,w:w&&w.s>2?`Slowest to find: ${cName(w.p)} to ${cName(w.c)}, ${w.s.toFixed(1)} s. Tap those two chords and go again.`:'You found every chord quickly.'};speak(FRV()?'C’est bon.':'Done.');curBar=0;render();return}ask();setBar(curBar,true);render();heard();return}
+  if(now-Q.said>7&&!active.size)ask(true)}
 /* the last round stays in the browser, also after a reload or when stopped halfway */
 try{last=JSON.parse(localStorage.getItem('pr.last')||'null')}catch(e){}
 function keepLast(p){if(!p||p.mode==='H'||p.notes.length<4)return;const now=ac.currentTime,E=p.E,x=E.bar(0),z=Math.min(p.t1,...p.notes.map(q=>q.t)),f=q=>+(q-z).toFixed(4);
@@ -468,13 +492,13 @@ function finish(){const p=P,now=ac.currentTime;keepLast(p);stop();if(p.mode==='H
 const reg=n=>pcName(n)+(Math.floor(n/12)-1);
 const X=p=>9+p*82;
 function names(){return exo(S.ex).bar(curBar)}
-function setBar(b,f){if(!f&&b===curBar&&$('dia').firstChild)return;curBar=b;drawDia()}
+function setBar(b,f){if(!f&&b===curBar&&$('dia').firstChild)return;curBar=b;drawDia();if(P&&P.mode!=='H'&&P.E.s==='c'&&b%2&&b<BARS-1&&P.E.chord(b+1)!==P.E.chord(b))speak(vc(P.E.chord(b+1)))}
 function drawDia(){const E=exo(S.ex),x=E.bar(curBar),y={R:66,L:134};let h='';
   for(const hd of['R','L']){h+=`<i class="ln" style="top:${y[hd]}px"></i><span class="hn" style="top:${y[hd]+(hd==='R'?-54:32)}px">${hd==='R'?'Right':'Left'} hand</span>`;x[hd].forEach((n,i)=>h+=`<span class="n" data-d="${hd}${i}" style="left:${X(i/x[hd].length)}%;top:${y[hd]}px">${pcName(n)}</span>`);h+=`<span class="n ghost" style="left:${X(1)}%;top:${y[hd]}px"></span>`}
   if(res&&res.spots)for(const s of res.spots)for(const hd of['R','L'])if(s[hd]!=null)h+=`<i class="got" style="left:${X(s.p+s[hd])}%;top:${y[hd]+(hd==='R'?-32:32)}px"></i>`;
   if(E.s==='c'){const k=+S.key,c=i=>{const q=CHORDS[E.chord(i)];return pcName(q[0]+k)+q[1]};h+=`<span class="chd"><b>${c(curBar)}</b>${curBar<BARS-1&&c(curBar+1)!==c(curBar)?' next '+c(curBar+1):''}</span>`}
   $('map').innerHTML=E.s==='c'?[0,1,2,3].map(i=>{const u=a=>a.filter((n,k)=>a.indexOf(n)===k),at=E.Q.indexOf(i),on=at>=0,r=u(E.on(i).R).sort((p,q)=>p-q),o=on&&E.Q.length>1?E.on(E.Q[(at+E.Q.length-1)%E.Q.length]).R:[];return`<button type="button" data-ch="${i}" aria-pressed="${E.part&&on}" class="${i===E.chord(curBar)?'now':''}${on?'':' off'}"><b>${cName(i)}</b><span>Right: ${r.map(n=>o.includes(n)?`<u>${reg(n)}</u>`:reg(n)).join(' ')}</span><span>Left: ${u(E.on(i).L).map(reg).join(' ')}</span></button>`}).join('')+`<p class="desc">${E.part?(E.Q.length===1?`Only ${cName(E.Q[0])}, 8 bars. Tap another chord to practise the change between them.`:`Only ${E.Q.map(cName).join(' and ')}. Tap a chord to add it or take it out.`)+' <button type="button" class="lnk" data-ch="all">All four</button>':'Tap a chord to stay on it. Underlined: the key stays from the chord before.'}</p>`:'';
-  $('dia').innerHTML=h;for(const n in kels)keyEl(n,'want',x.L.includes(+n)||x.R.includes(+n))}
+  $('dia').innerHTML=h;const all=Q?need():[...x.L,...x.R];for(const n in kels)keyEl(n,'want',all.includes(+n))}
 function dot(h,i,cls){const e=document.querySelector(`[data-d="${h}${i}"]`);if(e){e.classList.add(cls);setTimeout(()=>e.classList.remove(cls),170)}
   const q=slots(exo(S.ex).l,exo(S.ex).r).findIndex(s=>s[h]===i),w=$('say').children[q];if(w){w.classList.add('on');setTimeout(()=>w.classList.remove('on'),220)}}
 function hitDot(n){const E=P.E,x=E.bar(curBar),h=P.mode!=='B'?P.mode:Math.abs(n-avgOf(x.L))<Math.abs(n-avgOf(x.R))?'L':'R';let i;
@@ -483,6 +507,8 @@ function hitDot(n){const E=P.E,x=E.bar(curBar),h=P.mode!=='B'?P.mode:Math.abs(n-
 const avgOf=a=>a.reduce((x,y)=>x+y,0)/a.length;
 const resHTML=more=>`<h3>${res.grade==='c'?(res.slow?'Even, but slow.':'Clean.'):res.grade==='n'?'Nearly.':'Messy.'}</h3><ul>${[...res.f.slice(0,4),...(res.f.length||res.grade==='c'?[]:['The notes are right, but the spacing is uneven.']),res.sp].filter(Boolean).map(x=>`<li>${x}</li>`).join('')}<li>The blue-grey marks show where your notes landed on average.</li>${more||''}</ul>`;
 function status(){const e=$('st');
+  if(Q){const s=Q.st[Q.i];e.innerHTML=`<h3 class="cnt"><b>${cName(s.c)}</b> ${s.both?'Both hands':'Right hand'}</h3><ul><li>${s.help?(s.k===2?'Left: '+uq(Q.E.on(s.c).L).map(pcName).join(' ')+'.':moveText(Q.E,s.p,s.c,pcName)):'From memory. Wait 7 seconds and it tells you.'}</li><li>${Q.i+1} of ${Q.st.length}. Eyes on the keys: press all the notes together and hold them until it goes on.</li></ul>`;return}
+  if(res&&res.learnt){e.innerHTML=`<h3>Your hands know the chords now.</h3><ul><li>${res.w}</li><li>Next: put the rhythm back. Press Start.</li></ul>`;return}
   const hd=P&&(P.mode==='L'?'left':'right'),ot=P&&(P.mode==='L'?'right':'left');
   if(P&&P.mode==='B'&&!P.on){const x=P.E.bar(0),go=`<li><b>${res?'Again? ':''}Start whenever you like:</b> left hand on ${reg(x.L[0])}, right hand on ${reg(x.R[0])}, pressed together.${res?'':' The app stays silent and follows you. Play '+BARS+' bars.'}</li>`;e.innerHTML=res?resHTML(go):`<h3>Ready when you are.</h3><ul>${go}<li>Not sure how it goes? Press Stop, then Hear it.</li></ul>`;return}
   if(P&&P.mode!=='H'&&P.said!=='Your turn.'){e.innerHTML=`<h3 class="cnt"><b>${P.said||2}</b> Don’t play yet.</h3><ul><li>The app plays both hands for two bars. Then it drops the ${hd} hand, and you take over.</li></ul>`;return}
@@ -496,10 +522,10 @@ function render(){const E=exo(S.ex),g=pg();spell=[MIX,FLAT,FLAT,SHARP][KEYS4.fin
   $('ti').textContent=`${E.l} against ${E.r}: ${STEPS[E.s].n.toLowerCase()}`;$('ld').textContent=`Left hand plays ${E.l}, right hand plays ${E.r}, in the same time. ${E.part?'Two bars on each chord you picked.':STEPS[E.s].d}`;
   $('say').innerHTML=slots(E.l,E.r).map(s=>`<span>${word(s)}</span>`).join(' ');
   $('modes').innerHTML=[['L','1. Left, app plays right'],['R','2. Right, app plays left'],['B','3. Both, on your own']].map(([k,n])=>`<button type="button" data-mode="${k}" aria-pressed="${S.mode===k}">${n}</button>`).join('');
-  $('bGo').textContent=P&&P.mode!=='H'||wait?'Stop':'Start';$('bHear').textContent=P&&P.mode==='H'?'Stop':'Hear it';
+  $('bGo').textContent=Q||P&&P.mode!=='H'||wait?'Stop':'Start';$('bHear').textContent=P&&P.mode==='H'?'Stop':'Hear it';
   $('sV').textContent=g.v;$('sG').textContent=`bars a minute, goal ${E.goal}`;$('mt').style.width=Math.min(100,g.best/E.goal*100)+'%';
   $('dots').innerHTML=g.log.length?'Last rounds '+g.log.map(x=>`<i class="${x}" title="${{c:'Clean',n:'Nearly',m:'Messy'}[x]}"></i>`).join(''):'';
-  $('grid').innerHTML='<span></span>'+Object.values(STEPS).map(s=>`<span class="hd">${s.n}</span>`).join('')+Object.keys(RH).map(k=>`<span class="rw">${RH[k].l} against ${RH[k].r}</span>`+Object.keys(STEPS).map(s=>{const b=PG[k+s+'B']?.best||0;return`<button type="button" data-ex="${k+s}" aria-pressed="${S.ex===k+s}" aria-label="${RH[k].l} against ${RH[k].r}, ${STEPS[s].n}"><b>${b||'–'}</b>of ${RH[k].goal}</button>`}).join('')).join('');
+  $('bLearn').hidden=E.s!=='c';$('voice').checked=S.voice;$('grid').innerHTML='<span></span>'+Object.values(STEPS).map(s=>`<span class="hd">${s.n}</span>`).join('')+Object.keys(RH).map(k=>`<span class="rw">${RH[k].l} against ${RH[k].r}</span>`+Object.keys(STEPS).map(s=>{const b=PG[k+s+'B']?.best||0;return`<button type="button" data-ex="${k+s}" aria-pressed="${S.ex===k+s}" aria-label="${RH[k].l} against ${RH[k].r}, ${STEPS[s].n}"><b>${b||'–'}</b>of ${RH[k].goal}</button>`}).join('')).join('');
   $('min').textContent=(DAY.d===today()?Math.round(DAY.s/60):0)+' min';$('auto').checked=S.auto;$('vol').value=S.vol;$('volV').textContent=S.vol+'%';
   $('key').innerHTML=KEYS4.map(k=>`<option value="${k[0]}">${pcName(k[2])} minor</option>`).join('');$('key').value=S.key;$('bSave').disabled=!last;
   $('nEn').setAttribute('aria-pressed',String(!S.fr));$('nFr').setAttribute('aria-pressed',String(S.fr));drawDia();status()}
@@ -511,7 +537,8 @@ function saveMidi(){if(!last||framed)return;const mid=last.mid,nm=last.nm;
 
 /* ===== controls ===== */
 const halt=()=>{keepLast(P);stop();res=null;curBar=0};
-$('bGo').onclick=()=>{if(P&&P.mode!=='H'||wait){halt();render()}else start(S.mode)};
+$('bGo').onclick=()=>{if(Q||P&&P.mode!=='H'||wait){halt();render()}else start(S.mode)};
+$('bLearn').onclick=learn;$('voice').onchange=e=>{S.voice=e.target.checked;save()};
 $('bHear').onclick=()=>{if(P&&P.mode==='H'){halt();render()}else start('H')};
 const nud=d=>{const g=pg();halt();g.v=Math.max(6,Math.min(90,g.v+d));g.hold=true;store();render()};$('sDn').onclick=()=>nud(-2);$('sUp').onclick=()=>nud(2);
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(e.detail)b.blur();if(b.dataset.ch){halt();const c=b.dataset.ch;if(c==='all')S.sel=null;else{const i=+c,a=picks();S.sel=a.length===4?[i]:a.includes(i)?a.filter(x=>x!==i):[...a,i];if(!S.sel.length||S.sel.length===4)S.sel=null}save();render()}else if(b.dataset.ex){halt();S.ex=b.dataset.ex;S.sel=null;save();render();window.scrollTo(0,0)}else if(b.dataset.mode){halt();S.mode=b.dataset.mode;save();render()}});
@@ -528,7 +555,7 @@ const lang=f=>{S.fr=f;save();render()};$('nEn').onclick=()=>lang(false);$('nFr')
 if(!RH[S.ex.slice(0,2)]||!STEPS[S.ex[2]])S.ex='23a';
 buildKb();render();fillPorts();setMidi('idle');
 if(navigator.requestMIDIAccess&&!framed)connect();
-window.__pr={follow,judge,exo,start,noteOn,noteOff,onMsg,audio,BARS,get PG(){return PG},get P(){return P},get res(){return res},get ac(){return ac},get wait(){return wait}};
+window.__pr={get Q(){return Q},need:()=>need(),follow,judge,exo,start,noteOn,noteOff,onMsg,audio,BARS,get PG(){return PG},get P(){return P},get res(){return res},get ac(){return ac},get wait(){return wait}};
 })();
 </script>
 </body>
