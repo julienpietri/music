@@ -166,6 +166,20 @@ canvas{height:104px}
 .hrow .btn{color:var(--text)}
 canvas{height:80px}
 .bar.cont .hd{visibility:hidden}
+/* Learn is read from the piano stool */
+#lNext{font-size:42px;line-height:1.1}
+#lMsg{font-size:22px}
+#learnCard .status{align-items:baseline;min-height:50px}
+#lRoll{height:338px}
+#lRoll .nt{border-radius:5px;min-width:0}
+#lRoll .mine{display:flex;align-items:center;padding-left:6px;font:700 19px/1 Lato,system-ui,sans-serif;color:var(--text);white-space:nowrap;overflow:visible}
+#lRoll .mine.cur{color:var(--bg)}#lRoll .mine.done{color:var(--dim);background:#262c33}
+#lRoll .nm{font-size:18px;line-height:22px}
+#learnCard .pieces,#learnCard .ctl,#learnCard .hrow,#learnCard .why{transition:opacity .4s}
+#learnCard.busy .pieces,#learnCard.busy .ctl,#learnCard.busy .hrow,#learnCard.busy .why{opacity:.25}
+@media (prefers-reduced-motion:reduce){#learnCard *{transition:none!important}}
+@media (max-width:700px){#lNext{font-size:30px}#lRoll .mine{font-size:14px;padding-left:3px}}
+.hear{min-width:48px;border:1px solid var(--line2);border-radius:10px;background:var(--card2)}
 </style>
 </head>
 <body>
@@ -188,6 +202,7 @@ canvas{height:80px}
     <div class="row"><span class="lb">Plays on</span><select id="outSel" aria-label="Plays on"></select></div>
     <div class="row"><span class="lb">Note names</span><div class="seg" role="group" aria-label="Note names"><button id="nEn" type="button">C D E</button><button id="nFr" type="button">Do Ré Mi</button></div></div>
     <div class="row" id="inRow" hidden><span class="lb">Piano</span><select id="inSel" aria-label="Piano input"></select></div>
+    <div class="row" style="grid-column:1/-1"><span class="lb">Backup</span><button class="btn" type="button" id="bkSave">Save everything to a file</button><button class="btn" type="button" id="bkLoad">Load a backup</button><input type="file" id="bkFile" accept=".json,application/json" hidden><span id="bkTxt" class="desc" style="margin:0" aria-live="polite"></span></div>
     <p>Only one app can use the piano at a time, so close Cakewalk (or untick the Roland in its MIDI settings) and the Echo Partner tab first. No piano? The Z row of the laptop plays from C3, the Q row from C4. The space bar plays and stops.</p>
   </div>
 </div></header>
@@ -241,7 +256,7 @@ canvas{height:80px}
   <section class="card" id="learnCard" aria-labelledby="hLearn" hidden>
     <div class="hrow"><h2 id="hLearn">Learn</h2><button class="btn" type="button" id="lClose">Done for now</button></div>
     <div class="pieces" id="lPieces"></div>
-    <div class="row"><div class="seg" role="group" aria-label="Which hand you play"><button type="button" data-lh="rh">Right hand</button><button type="button" data-lh="lh">Left hand</button><button type="button" data-lh="both">Both</button></div>
+    <div class="row ctl"><div class="seg" role="group" aria-label="Which hand you play"><button type="button" data-lh="rh">Right hand</button><button type="button" data-lh="lh">Left hand</button><button type="button" data-lh="both">Both</button></div>
       <button class="btn" type="button" id="lHear">Hear it</button><div class="range" style="max-width:260px"><input id="lSpd" type="range" min="30" max="100" step="5" aria-label="Speed"><span class="val" id="lSpdV"></span></div>
       <span class="sp"></span><label class="chk" id="lOthL"><input type="checkbox" id="lOth"> Hear the other hand too</label><label class="chk"><input type="checkbox" id="lAuto"> Move on by itself</label></div>
     <div class="status" style="margin-top:12px" aria-live="polite"><b id="lNext"></b><span id="lMsg"></span><span id="lDots"></span></div>
@@ -594,10 +609,13 @@ function pbStep(now){const P=PB,ahead=now+0.12;
   while(P.sent.length&&now-P.sent[0].at>1)P.sent.shift();
   while(P.next&&P.next.length&&P.next[0].at<=now){P.bar=P.next.shift();markBar(P.bar.bar)}
   if(P.i>=P.list.length){if(S.loop&&!P.part&&now>P.t0+P.len-0.12){P.t0+=P.len;P.i=0}else if((!S.loop||P.part)&&now>P.t0+P.len+1.2&&!P.off.length)stopPlay()}}
-function stopPlay(){if(!PB)return;const p=PB;PB=null;if(p.d){try{const on=new Set([...p.off.map(x=>x.n),...p.sent.map(x=>x.n)]);const later=performance.now()+140;for(const n of on)p.d.send([0x80,n,0],later)}catch(e){}}else p.voices.forEach(v=>{try{v.stop(ac.currentTime)}catch(e){}});if(LN){$('lHear').textContent='Hear it';$('lPh').hidden=true;want(true)}$('bPlay').textContent='Listen';$('bBoth').textContent='My part first, then this';$('bNew').textContent='Play';markBar(null);status()}
+function stopPlay(){if(!PB)return;const p=PB;PB=null;dark();if(p.hear!=null)document.querySelectorAll('[data-hear]').forEach(b=>{b.textContent='▶';b.setAttribute('aria-label','Listen')});if(p.d){try{const on=new Set([...p.off.map(x=>x.n),...p.sent.map(x=>x.n)]);const later=performance.now()+140;for(const n of on)p.d.send([0x80,n,0],later)}catch(e){}}else p.voices.forEach(v=>{try{v.stop(ac.currentTime)}catch(e){}});if(LN){$('lHear').textContent='Hear it';$('lPh').hidden=true;want(true)}$('bPlay').textContent='Listen';$('bBoth').textContent='My part first, then this';$('bNew').textContent='Play';markBar(null);status()}
 function tock(hi,at){const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=hi?1500:1000;g.gain.setValueAtTime(hi?0.16:0.045,at);g.gain.exponentialRampToValueAtTime(0.0001,at+0.05);o.connect(g);g.connect(master);o.start(at);o.stop(at+0.07)}
 const lit=new Map();
-function light(n,at,d){const w=Math.max(0,(at-ac.currentTime)*1000);setTimeout(()=>{lit.set(n,(lit.get(n)||0)+1);keyEl(n,'echo',true)},w);setTimeout(()=>{const c=(lit.get(n)||1)-1;lit.set(n,c);if(c<=0)keyEl(n,'echo',false)},w+d*1000)}
+const lamps=new Set();
+function lamp(f,ms){const id=setTimeout(()=>{lamps.delete(id);f()},ms);lamps.add(id)}
+function dark(){for(const id of lamps)clearTimeout(id);lamps.clear();for(const n of lit.keys())keyEl(n,'echo',false);lit.clear()}
+function light(n,at,d){const w=Math.max(0,(at-ac.currentTime)*1000);lamp(()=>{lit.set(n,(lit.get(n)||0)+1);keyEl(n,'echo',true)},w);lamp(()=>{const c=(lit.get(n)||1)-1;lit.set(n,c);if(c<=0)keyEl(n,'echo',false)},w+d*1000)}
 function markBar(b){document.querySelectorAll('.bar.play').forEach(x=>{x.classList.remove('play');x.querySelector('.ph')?.remove()});if(!b)return;const el=document.querySelector(b.nb!=null?`.bar[data-nb="${b.nb}"]`:`.bar[data-no="${b.no}"]`);if(!el)return;el.classList.add('play');const i=document.createElement('i');i.className='ph';el.querySelector('.roll').appendChild(i)}
 
 /* ===== screen ===== */
@@ -605,7 +623,7 @@ const say=s=>{$('fb').textContent=s};
 let note='';
 function status(msg){if(msg!=null)note=msg;else if(rec||PB)note='';const s=$('stTxt'),d=$('stSub');$('bDone').hidden=!rec;
   if(rec){s.textContent='Listening…';d.textContent='Stop for 3 seconds when your idea is over, or press Done.'}
-  else if(PB){s.textContent=PB.part?'Playing the next part.':'Playing your idea.';d.textContent='It doesn’t record you while it plays.'}
+  else if(PB){s.textContent=PB.hear!=null?'Playing an earlier idea.':PB.part?'Playing the next part.':'Playing your idea.';d.textContent='It doesn’t record you while it plays.'}
   else{s.textContent=note||(cur?'Play something new any time.':'Play your idea.');d.textContent=cur?'It starts listening by itself.':'Left hand and melody together, 4 to 16 bars. Stop for 3 seconds and it turns into bars.'}}
 const keyName=k=>pcName(k.pc)+(k.minor?' minor':' major');
 function render(){renderLists();const on=!!A&&!!cur;$('idea').hidden=!on;$('fixCard').hidden=!on;$('keepCard').hidden=!on;$('nextCard').hidden=!on;renderCtl();steps3();if(!on)return;renderNext();
@@ -627,7 +645,7 @@ function renderBars(){const all=A.notes.map(x=>x.n),lo=Math.min(...all),hi=Math.
     const names=B.mel.map(x=>pcName(x.n)).join(' ');
     return`<button type="button" class="bar${inn?' in':''}${B.pick?' pick':''}" data-no="${B.no}" aria-pressed="${inn}" aria-label="${B.pick?'Pickup':'Bar '+B.no+', '+chordName(B.chord)}${names?', melody '+names:''}"><span class="hd"><span class="ch">${B.pick?'':chordName(B.chord)}</span><span class="no">${ti}${!B.pick&&B.steps!==A.m?' · '+B.steps+' steps':''}</span></span><span class="roll">${h}</span></button>`}).join('')}
 function when(t){const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
-function renderLists(){const row=t=>{const s=t.notes[t.notes.length-1][2];return`<div class="item"><button type="button" class="pre" data-open="${t.id}" aria-pressed="${t===cur}"><b>${esc(t.kept?t.name||'Idea '+when(t.at):'Played at '+when(t.at))}</b><span>${Math.round(s)} s, ${t.notes.length} notes${t.kept&&t.idea?(n=>`, ${n} bar${n>1?'s':''} kept`)(t.idea.bars.filter(b=>!b.pick).length):''}</span></button><button type="button" class="del" data-del="${t.id}" aria-label="Delete">✕</button></div>`};
+function renderLists(){const row=t=>{const s=t.notes[t.notes.length-1][2];return`<div class="item"><button type="button" class="hear" data-hear="${t.id}" aria-label="Listen">▶</button><button type="button" class="pre" data-open="${t.id}" aria-pressed="${t===cur}"><b>${esc(t.kept?t.name||'Idea '+when(t.at):'Played at '+when(t.at))}</b><span>${Math.round(s)} s, ${t.notes.length} notes${t.kept&&t.idea?(n=>`, ${n} bar${n>1?'s':''} kept`)(t.idea.bars.filter(b=>!b.pick).length):''}</span></button><button type="button" class="del" data-del="${t.id}" aria-label="Delete">✕</button></div>`};
   const k=takes.filter(t=>t.kept),r=takes.filter(t=>!t.kept);$('keptCard').hidden=!k.length;$('kept').innerHTML=k.map(row).join('');$('earN').textContent=takes.length?` (${takes.length})`:'';$('tries').innerHTML=r.length?r.map(row).join(''):'<p class="desc" style="margin:0">Your last 12 tries stay here, so nothing is lost if you play again.</p>'}
 function renderCtl(){$('vol').value=S.vol;$('volV').textContent=S.vol+'%';$('click').checked=S.click;$('loop').checked=S.loop;document.querySelectorAll('[data-even]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.even==='1')===S.even)));$('nEn').setAttribute('aria-pressed',String(!S.fr));$('nFr').setAttribute('aria-pressed',String(S.fr))}
 
@@ -662,6 +680,7 @@ function frame(){const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clie
 function setFix(f){stopPlay();tapping=false;const m0=A.m;Object.assign(cur.fix,f);reread(!('split' in f));say(A.m!==m0||f.pins||f.shift!=null?'Bars redrawn. Listen with the click on to check.':'')}
 document.addEventListener('click',e=>{const q=s=>e.target.closest(s);let x;
   if(x=q('[data-open]')){open(takes.find(t=>t.id===+x.dataset.open));$('earlier').open=false;setScreen('play');status('');return}
+  if(x=q('[data-hear]')){hearTake(takes.find(t=>t.id===+x.dataset.hear));return}
   if(x=q('[data-go]')){go(x.dataset.go);return}
   if(x=q('[data-del]')){const t=takes.find(t=>t.id===+x.dataset.del);if(t.kept&&x.dataset.sure!=='1'){x.dataset.sure='1';x.textContent='Sure?';return}takes.splice(takes.indexOf(t),1);store();if(t===cur){stopPlay();cur=A=null}render();status('');return}
   if(x=q('[data-m]')){setFix({m:+x.dataset.m,shift:0});return}
@@ -751,14 +770,14 @@ function openLearn(p){setScreen('learn');stopPlay();if(rec)finish();audio();cur.
   LN={p,bs,R,N,pc:0,hand:'rh',ev:[],i:0,hit:new Set(),early:new Set(),wrong:0,clean:0,q:[],offs:[],sent:[],r:1/(S.lspd/100),last:null,msg:''};
   for(const h of['rh','lh','both']){const f=[...Array(N).keys()].find(k=>!(p.learn[k]||{})[h]);if(f!=null){LN.hand=h;LN.pc=f;break}}
   document.body.classList.add('learning');$('learnCard').hidden=false;setPiece();window.scrollTo(0,0)}
-function closeLearn(){if(!LN)return;stopPlay();quiet();want(false);LN=null;document.body.classList.remove('learning');$('learnCard').hidden=true;setScreen('next');store();render();status('')}
+function closeLearn(){if(!LN)return;stopPlay();quiet();want(false);LN=null;document.body.classList.remove('learning');focusLearn(false);$('learnCard').hidden=true;setScreen('next');store();render();status('')}
 function setPiece(){const L=LN,a=L.R.bars[L.pc*2],b=L.R.bars[Math.min(L.bs.length-1,L.pc*2+1)];want(false);quiet();L.t0=a.t0;L.t1=b.t1;
   L.notes=L.R.notes.filter(x=>x.t>=L.t0-0.03&&x.t<L.t1-0.03);const mine=L.notes.filter(myNote);L.ev=[];
   for(const x of mine){const e=L.ev[L.ev.length-1];if(e&&x.t-e.t<0.075){if(!e.ns.includes(x.n))e.ns.push(x.n)}else L.ev.push({t:x.t,ns:[x.n]})}
   L.clean=0;L.msg='';restart();renderLearn()}
 function restart(){const L=LN;L.i=0;L.wrong=0;L.last=null;L.hit.clear();L.early.clear();want(true)}
 function want(on){document.querySelectorAll('.k.want').forEach(k=>k.classList.remove('want'));if(on&&LN&&LN.ev[LN.i])for(const n of LN.ev[LN.i].ns)if(!LN.hit.has(n))keyEl(n,'want',true)}
-function learnNote(n,t){const L=LN;if(PB)stopPlay();const e=L.ev[L.i];if(!e)return;
+function learnNote(n,t){const L=LN;focusLearn(true);if(PB)stopPlay();const e=L.ev[L.i];if(!e)return;
   if(e.ns.includes(n)){L.hit.add(n);L.msg='';if(e.ns.every(x=>L.hit.has(x)))stepOn(t);else{want(true);tellNext()}return}
   const nx=L.ev[L.i+1];if(L.hit.size&&nx&&nx.ns.includes(n)){L.early.add(n);return}
   L.wrong++;L.clean=0;const oct=e.ns.find(x=>x%12===n%12);L.msg=oct!=null?`Right note, but ${oct>n?'higher':'lower'} on the piano.`:`That was ${pcName(n)}.`;tellNext();dots()}
@@ -787,9 +806,9 @@ function dots(){$('lDots').textContent=LN.clean?'1 of 2 clean':'Two clean times 
 function renderLearn(){const L=LN;$('hLearn').textContent='Learn: '+KINDS[P.kind][0];
   $('lPieces').innerHTML=[...Array(L.N).keys()].map(k=>{const a=k*2+1,b=Math.min(L.bs.length,a+1),g=L.p.learn[k]||{},dn=g.both?'both hands ✓':[g.rh?'right ✓':'',g.lh?'left ✓':''].filter(Boolean).join(' ');return`<button type="button" class="pre" data-lp="${k}" aria-pressed="${k===L.pc}"><b>${a===b?'Bar '+a:'Bars '+a+'–'+b}</b><span>${dn||'new'}</span></button>`}).join('');
   document.querySelectorAll('[data-lh]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lh===L.hand)));
-  const ns=L.notes.some(heard)?L.notes.filter(heard):L.notes,lo=Math.min(...ns.map(x=>x.n)),hi=Math.max(...ns.map(x=>x.n)),W=L.t1-L.t0,y=n=>26+(hi-n)/Math.max(1,hi-lo)*200;let h='';
+  const ns=L.notes.some(heard)?L.notes.filter(heard):L.notes,lo=Math.min(...ns.map(x=>x.n)),hi=Math.max(...ns.map(x=>x.n)),W=L.t1-L.t0,nh=Math.max(15,Math.min(28,300/Math.max(1,hi-lo)*2.6)),y=n=>32+(hi-n)/Math.max(1,hi-lo)*(296-nh);let h='';
   L.bs.slice(L.pc*2,L.pc*2+2).forEach((b,i)=>{const t=L.R.bars[L.pc*2+i];h+=`<i class="st" style="left:${(t.t0-L.t0)/W*100}%"></i><span class="nm" style="left:calc(${(t.t0-L.t0)/W*100}% + 6px);top:2px"><b>${chordName(partChord(L.bs,P,L.pc*2+i))}</b></span>`});
-  for(const x of ns){const mine=myNote(x),e=mine?L.ev.findIndex(e=>Math.abs(e.t-x.t)<0.08&&e.ns.includes(x.n)):-1,l=Math.max(0,(x.t-L.t0)/W*100);h+=`<i class="nt ${mine?'mine':'oth'}" data-e="${e}" style="left:${l}%;width:${Math.max(1,Math.min(100-l,x.d/W*100-0.4))}%;top:${y(x.n)}px"></i>`;if(mine)h+=`<span class="nm" style="left:${l}%;top:${y(x.n)+9}px">${pcName(x.n)}</span>`}
+  for(const x of ns){const mine=myNote(x),e=mine?L.ev.findIndex(e=>Math.abs(e.t-x.t)<0.08&&e.ns.includes(x.n)):-1,l=Math.max(0,(x.t-L.t0)/W*100);h+=`<i class="nt ${mine?'mine':'oth'}" data-e="${e}" style="left:${l}%;width:${Math.max(1,Math.min(100-l,x.d/W*100-0.4))}%;height:${nh}px;top:${y(x.n)}px">${mine?pcName(x.n):''}</i>`}
   $('lRoll').innerHTML=h+'<i class="ph" id="lPh" hidden></i>';
   const f=L.pc*2;$('lWhy').innerHTML=`<p>${esc(whyPart(L.bs,P))}</p>`+[f,f+1].filter(i=>i<L.bs.length).map(i=>`<p><b>Bar ${i+1}, ${barTitle(L.bs,P,i)}:</b> ${esc(whyBar(i,L.bs,P))}</p>`).join('');
   $('lSpd').value=S.lspd;$('lSpdV').textContent=S.lspd+'%';$('lAuto').checked=S.lauto;$('lOth').checked=S.lother;$('lOthL').hidden=L.hand==='both';dots();tellNext()}
@@ -799,6 +818,36 @@ $('lSpd').oninput=e=>{S.lspd=+e.target.value;$('lSpdV').textContent=S.lspd+'%';L
 $('lOth').onchange=e=>{S.lother=e.target.checked;save();stopPlay();quiet();renderLearn()};
 $('lAuto').onchange=e=>{S.lauto=e.target.checked;save()};
 $('learnCard').addEventListener('click',e=>{const a=e.target.closest('[data-lp]'),b=e.target.closest('[data-lh]');if(a||b){stopPlay();LN.move=null;if(a)LN.pc=+a.dataset.lp;else LN.hand=b.dataset.lh;setPiece()}});
+/* ===== everything in one file, and back ===== */
+function backup(){const n=takes.length;if(!n){$('bkTxt').textContent='Nothing to save yet.';return}if(framed){$('bkTxt').textContent='Saving doesn’t work inside the claude.ai preview. Open the page in Chrome.';return}
+  const d=new Date(),day=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,url=URL.createObjectURL(new Blob([JSON.stringify({app:'idea-grower',v:1,saved:d.toISOString(),takes})],{type:'application/json'})),a=document.createElement('a');
+  a.href=url;a.download=`Idea-Grower-backup-${day}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);S.bk=Date.now();save();backupLine(`Saved ${n} idea${n>1?'s':''} to your Downloads.`)}
+function backupLine(m){$('bkTxt').textContent=(m?m+' ':'')+(S.bk?'Last backup: '+new Date(S.bk).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})+'.':m?'':'No backup yet.')}
+/* a file can be damaged or edited, so take over only what has the right shape */
+function cleanTake(t){const num=x=>typeof x==='number'&&isFinite(x);if(!t||!num(t.id)||!num(t.at)||!Array.isArray(t.notes)||t.notes.length<6)return null;
+  const notes=t.notes.filter(n=>Array.isArray(n)&&n.length>=5&&n.slice(0,5).every(num)&&n[0]>=0&&n[0]<=127).map(n=>n.slice(0,5));if(notes.length<6)return null;
+  const f=t.fix||{},fix={};if(num(f.m)&&f.m>=2&&f.m<=16)fix.m=Math.round(f.m);if(num(f.shift))fix.shift=Math.round(f.shift);if(Array.isArray(f.pins))fix.pins=f.pins.filter(num);if(['auto','59','64','67'].includes(f.split))fix.split=f.split;
+  const pair=s=>Array.isArray(s)&&s.length===2&&s.every(x=>num(x)&&x>=1)?[Math.round(s[0]),Math.round(s[1])]:null,types=CH.map(c=>c[0]);
+  const spec=s=>{if(!s||!Object.hasOwn(KINDS,s.kind)||!Array.isArray(s.main)||!s.main.length||!s.main.every(num))return null;const o={kind:s.kind,seed:num(s.seed)?s.seed:0,main:s.main.map(Math.round),com:num(s.com)?s.com:0};for(const k of['bell','h','fig'])if(num(s[k]))o[k]=s[k];
+    if(s.kind==='chords'){if(!Array.isArray(s.ch)||s.ch.length!==s.main.length||!s.ch.every(c=>c&&num(c.root)&&num(c.bass)&&types.includes(c.type)))return null;o.ch=s.ch.map(c=>({root:c.root,type:c.type,bass:c.bass,...(typeof c.guess==='boolean'?{guess:c.guess}:{}),...(c.same===true?{same:true}:{})}))}return o};
+  const parts=(Array.isArray(t.parts)?t.parts:[]).map(p=>{const s=spec(p&&p.spec),l=pair(p&&p.sel);if(!s||!l)return null;const learn={};for(const[k,g]of Object.entries(p.learn||{}))if(/^\d+$/.test(k)&&g){learn[k]={};for(const h of['rh','lh','both'])if(g[h]===true)learn[k][h]=true}return{sel:l,spec:s,learn}}).filter(Boolean);
+  return{id:t.id,at:t.at,notes,ped:(Array.isArray(t.ped)?t.ped:[]).filter(p=>Array.isArray(p)&&num(p[0])&&num(p[1])).map(p=>[p[0],p[1]]),fix,sel:pair(t.sel),kept:t.kept===true,name:typeof t.name==='string'?t.name.slice(0,60):'',parts}}
+/* loading only adds: what's on this laptop is never overwritten */
+async function loadBackup(file){let d;try{d=JSON.parse(await file.text())}catch(e){d=null}if(!d||d.app!=='idea-grower'||!Array.isArray(d.takes)){backupLine('That isn’t an Idea Grower backup.');return}
+  const before=JSON.stringify(takes);let add=0,more=0,bad=0;stopPlay();
+  for(const raw of d.takes){const t=cleanTake(raw);if(!t){bad++;continue}const own=takes.find(x=>x.id===t.id);if(!own){takes.push(t);add++;continue}
+    for(const p of t.parts){own.parts=own.parts||[];const q=own.parts.find(q=>samePart(q.spec,p.spec)&&q.sel.join()===p.sel.join());if(!q){own.parts.push(p);own.kept=true;more++}else{q.learn=q.learn||{};for(const k in p.learn)q.learn[k]={...p.learn[k],...q.learn[k]}}}}
+  takes.sort((a,b)=>b.at-a.at);if(!store()){const id=cur&&cur.id;takes=JSON.parse(before);cur=takes.find(t=>t.id===id)||null;store();render();backupLine('There’s no room for that backup in this browser. Nothing changed.');return}
+  if(!cur&&takes.length)open(takes[0]);else render();const s=(n,w)=>`${n} ${w}${n===1?'':'s'}`;backupLine((add||more?`Added ${[add?s(add,'idea'):'',more?s(more,'part'):''].filter(Boolean).join(' and ')}.`:'You already have everything in that file.')+(bad?` ${s(bad,'idea')} couldn’t be read.`:''))}
+$('bkSave').onclick=backup;$('bkLoad').onclick=()=>$('bkFile').click();$('bkFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadBackup(f)};backupLine();
+
+/* hear an earlier idea without opening it */
+function hearTake(t){const was=PB&&PB.hear;stopPlay();if(was===t.id)return;if(rec)finish();audio();const last={},list=[...t.notes].sort((a,b)=>a[2]-b[2]).map(n=>{const e={t:n[2],n:n[0],v:n[1],d:Math.min(6,n[4]-n[2])},p=last[e.n];if(p)p.d=Math.max(0.04,Math.min(p.d,e.t-p.t-0.02));last[e.n]=e;return e});
+  PB={part:true,hear:t.id,d:outDev(),list,i:0,t0:ac.currentTime+0.15,len:Math.max(...list.map(e=>e.t+Math.min(e.d,2))),off:[],voices:[],sent:[],bar:null};const b=document.querySelector(`[data-hear="${t.id}"]`);if(b){b.textContent='■';b.setAttribute('aria-label','Stop')}status()}
+/* while you play in Learn, everything except the notes steps back */
+let calmT=0;
+function focusLearn(on){clearTimeout(calmT);$('learnCard').classList.toggle('busy',on);if(on)calmT=setTimeout(()=>$('learnCard').classList.remove('busy'),6000)}
+for(const ev of['pointermove','pointerdown','focusin'])$('learnCard').addEventListener(ev,()=>focusLearn(false));
 $('bUp').onclick=()=>moveNote(1);$('bDown').onclick=()=>moveNote(-1);
 $('bKeepP').onclick=()=>{keepPart();const ok=store();render();sayP(ok?'Kept. You’ll find it under Kept parts.':'Your browser is out of space for this page. Delete a few old tries.')};
 $('bSaveP').onclick=()=>{if(framed){sayP('Saving MIDI doesn’t work inside the claude.ai preview. Open the page in Chrome.');return}const url=URL.createObjectURL(new Blob([midiPart()],{type:'audio/midi'})),a=document.createElement('a');a.href=url;a.download=`Next-part-${kind}-${when(cur.at).replace(':','-')}.mid`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);sayP('Saved to your Downloads: your part, then the new part, with a track for each hand.')};
@@ -818,7 +867,7 @@ document.addEventListener('pointerdown',()=>{audio();const h=$('help');if(h.data
 
 setScreen('play');if(!takes.length)$('earlier').open=false;buildKb();if(takes.length)open(takes[0]);else render();fillPorts();setMidi('idle');status();requestAnimationFrame(frame);
 if(navigator.requestMIDIAccess&&!framed)connect();
-window.__ig={go,get screen(){return screen},get LN(){return LN},whyBar,whyPart,analyze,makeSpec,buildPart,get P(){return P},selBars,spellAs(k){spell=spellFor(k)},chordName,noteOn,noteOff,pedal,addTake,audio,finish,onMsg,get PB(){return PB},get A(){return A},get cur(){return cur},get takes(){return takes},get ac(){return ac},get rec(){return rec}};
+window.__ig={cleanTake,go,get screen(){return screen},get LN(){return LN},whyBar,whyPart,analyze,makeSpec,buildPart,get P(){return P},selBars,spellAs(k){spell=spellFor(k)},chordName,noteOn,noteOff,pedal,addTake,audio,finish,onMsg,get PB(){return PB},get A(){return A},get cur(){return cur},get takes(){return takes},get ac(){return ac},get rec(){return rec}};
 })();
 </script>
 </body>
