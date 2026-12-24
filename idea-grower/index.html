@@ -241,9 +241,9 @@ canvas{height:80px}
   <section class="card" id="learnCard" aria-labelledby="hLearn" hidden>
     <div class="hrow"><h2 id="hLearn">Learn</h2><button class="btn" type="button" id="lClose">Done for now</button></div>
     <div class="pieces" id="lPieces"></div>
-    <div class="row"><div class="seg" role="group" aria-label="Which hand you play"><button type="button" data-lh="rh">Right hand</button><button type="button" data-lh="lh">Left hand</button></div>
+    <div class="row"><div class="seg" role="group" aria-label="Which hand you play"><button type="button" data-lh="rh">Right hand</button><button type="button" data-lh="lh">Left hand</button><button type="button" data-lh="both">Both</button></div>
       <button class="btn" type="button" id="lHear">Hear it</button><div class="range" style="max-width:260px"><input id="lSpd" type="range" min="30" max="100" step="5" aria-label="Speed"><span class="val" id="lSpdV"></span></div>
-      <span class="sp"></span><label class="chk"><input type="checkbox" id="lAuto"> Move on by itself</label></div>
+      <span class="sp"></span><label class="chk" id="lOthL"><input type="checkbox" id="lOth"> Hear the other hand too</label><label class="chk"><input type="checkbox" id="lAuto"> Move on by itself</label></div>
     <div class="status" style="margin-top:12px" aria-live="polite"><b id="lNext"></b><span id="lMsg"></span><span id="lDots"></span></div>
     <div class="roll" id="lRoll"></div>
     <details class="why"><summary>Why it works</summary><div id="lWhy"></div></details>
@@ -259,7 +259,7 @@ const $=id=>document.getElementById(id);
 const framed=(()=>{try{return window.self!==window.top}catch(e){return true}})();
 
 /* settings */
-const S={vol:100,fr:false,out:'auto',inId:null,even:false,click:false,loop:false,lspd:60,lauto:true};
+const S={vol:100,fr:false,out:'auto',inId:null,even:false,click:false,loop:false,lspd:60,lauto:true,lother:false};
 try{Object.assign(S,JSON.parse(localStorage.getItem('ig.settings2')||'{}'))}catch(e){}
 function save(){try{localStorage.setItem('ig.settings2',JSON.stringify(S))}catch(e){}}
 
@@ -726,6 +726,9 @@ $('bNew').onclick=()=>PB&&PB.btn==='bNew'?stopPlay():playPart(false);
 $('bOther').onclick=()=>other(1);$('bBackV').onclick=()=>other(-1);
 /* ===== learn: two bars at a time, one hand, the app waits for you and plays the other hand ===== */
 let LN=null;
+/* the hand you're learning; the other one stays silent unless you ask for it */
+const myNote=x=>LN.hand==='both'||!!x.lh===(LN.hand==='lh');
+const heard=x=>myNote(x)||S.lother;
 const samePart=(a,b)=>a.kind===b.kind&&JSON.stringify(a.ch)===JSON.stringify(b.ch)&&(a.h||0)===(b.h||0)&&a.main.join()===b.main.join()&&a.seed===b.seed;
 function keepPart(){cur.parts=cur.parts||[];let p=cur.parts.find(p=>samePart(p.spec,P)&&p.sel.join()===cur.sel.join());if(!p){p={sel:[...cur.sel],spec:JSON.parse(JSON.stringify(P))};cur.parts.push(p)}
   if(!cur.kept){cur.kept=true;cur.name=$('name').value.trim()||`${keyName(A.key)}, ${when(cur.at)}`;cur.idea=exportIdea()}return p}
@@ -746,11 +749,11 @@ function fitPart(p){if(!partBars().length)cur.sel=[1,A.bars[A.bars.length-1].no]
 function openLearn(p){setScreen('learn');stopPlay();if(rec)finish();audio();cur.sel=[...p.sel];P=JSON.parse(JSON.stringify(p.spec));fitPart(p);kind=P.kind;sync();render();
   const bs=partBars(),R=buildPart(A,bs,P,cur.ped),N=Math.ceil(bs.length/2);p.learn=p.learn||{};
   LN={p,bs,R,N,pc:0,hand:'rh',ev:[],i:0,hit:new Set(),early:new Set(),wrong:0,clean:0,q:[],offs:[],sent:[],r:1/(S.lspd/100),last:null,msg:''};
-  const first=[...Array(N).keys()].find(k=>!(p.learn[k]||{}).rh);if(first!=null)LN.pc=first;
+  for(const h of['rh','lh','both']){const f=[...Array(N).keys()].find(k=>!(p.learn[k]||{})[h]);if(f!=null){LN.hand=h;LN.pc=f;break}}
   document.body.classList.add('learning');$('learnCard').hidden=false;setPiece();window.scrollTo(0,0)}
 function closeLearn(){if(!LN)return;stopPlay();quiet();want(false);LN=null;document.body.classList.remove('learning');$('learnCard').hidden=true;setScreen('next');store();render();status('')}
 function setPiece(){const L=LN,a=L.R.bars[L.pc*2],b=L.R.bars[Math.min(L.bs.length-1,L.pc*2+1)];want(false);quiet();L.t0=a.t0;L.t1=b.t1;
-  L.notes=L.R.notes.filter(x=>x.t>=L.t0-0.03&&x.t<L.t1-0.03);const mine=L.notes.filter(x=>!!x.lh===(L.hand==='lh'));L.ev=[];
+  L.notes=L.R.notes.filter(x=>x.t>=L.t0-0.03&&x.t<L.t1-0.03);const mine=L.notes.filter(myNote);L.ev=[];
   for(const x of mine){const e=L.ev[L.ev.length-1];if(e&&x.t-e.t<0.075){if(!e.ns.includes(x.n))e.ns.push(x.n)}else L.ev.push({t:x.t,ns:[x.n]})}
   L.clean=0;L.msg='';restart();renderLearn()}
 function restart(){const L=LN;L.i=0;L.wrong=0;L.last=null;L.hit.clear();L.early.clear();want(true)}
@@ -761,11 +764,11 @@ function learnNote(n,t){const L=LN;if(PB)stopPlay();const e=L.ev[L.i];if(!e)retu
   L.wrong++;L.clean=0;const oct=e.ns.find(x=>x%12===n%12);L.msg=oct!=null?`Right note, but ${oct>n?'higher':'lower'} on the piano.`:`That was ${pcName(n)}.`;tellNext();dots()}
 function stepOn(t){const L=LN,e=L.ev[L.i],nx=L.ev[L.i+1],end=nx?nx.t:L.t1;
   if(L.last){const w=(t-L.last.at)/Math.max(0.05,e.t-L.last.t);if(w<6)L.r=Math.max(0.85,Math.min(4,L.r*0.6+w*0.4))}
-  L.last={at:t,t:e.t};L.q=[];for(const x of L.notes)if(!!x.lh!==(L.hand==='lh')&&x.t>=e.t-0.075&&x.t<end-0.075)L.q.push({at:t+Math.max(0,x.t-e.t)*L.r,n:x.n,v:Math.max(12,Math.round(x.v*0.8*S.vol/100)),d:Math.min(3,x.d*L.r)});
+  L.last={at:t,t:e.t};L.q=[];for(const x of L.notes)if(S.lother&&!myNote(x)&&x.t>=e.t-0.075&&x.t<end-0.075)L.q.push({at:t+Math.max(0,x.t-e.t)*L.r,n:x.n,v:Math.max(12,Math.round(x.v*0.8*S.vol/100)),d:Math.min(3,x.d*L.r)});
   L.i++;L.hit=new Set(L.early);L.early.clear();
   if(!nx){const ok=L.wrong<=(L.ev.length>8?1:0);L.clean=ok?L.clean+1:0;const w=L.wrong;L.msg=ok?(L.clean>1?'Clean again.':'Clean! Once more.'):`${w} wrong note${w>1?'s':''}. Again, as slow as you like.`;
     if(L.clean>=2){(L.p.learn[L.pc]=L.p.learn[L.pc]||{})[L.hand]=true;store();if(S.lauto&&L.pc+1<L.N){L.move=t+Math.max(1.2,(L.t1-e.t)*L.r);L.msg='Got it! Next two bars coming.';L.i=L.ev.length;want(false);renderLearn();return}
-      L.clean=0;L.msg=L.pc+1<L.N?'Got it! Go on to the next bars when you like.':L.hand==='rh'?'Got it! That was the last piece. Try the left hand next.':'Got it! That was the last piece.'}
+      L.clean=0;L.msg=L.pc+1<L.N?'Got it! Go on to the next bars when you like.':L.hand==='rh'?'Got it! That was the last piece. Now the left hand.':L.hand==='lh'?'Got it! That was the last piece. Now both hands.':'Got it! You can play the whole part.'}
     const m=L.msg;restart();L.msg=m;renderLearn();return}
   if(nx.ns.every(x=>L.hit.has(x)))stepOn(t);else{want(true);tellNext()}}
 function quiet(){const L=LN;if(!L)return;L.q=[];const d=outDev();for(const o of L.offs){if(o.v){try{o.v.stop(ac.currentTime)}catch(e){}}else if(d)try{d.send([0x80,o.n,0])}catch(e){}}L.offs=[]}
@@ -774,7 +777,7 @@ function learnTick(now){const L=LN,d=outDev();if(L.move&&now>=L.move){L.move=nul
     if(d){try{d.send([0x90,x.n,x.v])}catch(e){}L.sent.push({n:x.n,at:now});L.offs.push({n:x.n,at:now+x.d})}else L.offs.push({n:x.n,at:now+x.d,v:voice(x.n,x.v,now,null)})}
   for(let i=L.offs.length-1;i>=0;i--)if(L.offs[i].at<=now){const o=L.offs.splice(i,1)[0];if(active.has(o.n))continue;if(o.v)o.v.stop(now);else if(d)try{d.send([0x80,o.n,0])}catch(e){}}
   while(L.sent.length&&now-L.sent[0].at>1)L.sent.shift()}
-function hearPiece(){const L=LN;stopPlay();quiet();audio();const k=100/S.lspd,list=L.notes.map(x=>({t:Math.max(0,x.t-L.t0)*k,n:x.n,v:x.v,d:Math.min(6,x.ring*k)}));const last={};for(const e of list){const p=last[e.n];if(p)p.d=Math.max(0.04,Math.min(p.d,e.t-p.t-0.01));last[e.n]=e}
+function hearPiece(){const L=LN;stopPlay();quiet();audio();const k=100/S.lspd,list=L.notes.filter(heard).map(x=>({t:Math.max(0,x.t-L.t0)*k,n:x.n,v:x.v,d:Math.min(6,x.ring*k)}));const last={};for(const e of list){const p=last[e.n];if(p)p.d=Math.max(0.04,Math.min(p.d,e.t-p.t-0.01));last[e.n]=e}
   want(false);PB={part:true,learn:true,d:outDev(),list,i:0,t0:ac.currentTime+0.15,len:(L.t1-L.t0)*k,off:[],voices:[],sent:[],bar:null};$('lHear').textContent='Stop'}
 
 const noteFull=n=>pcName(n)+(Math.floor(n/12)-1);
@@ -782,17 +785,18 @@ function tellNext(){const L=LN,e=L.ev[L.i];$('lNext').textContent=L.move?'':e?'P
   document.querySelectorAll('#lRoll .nt').forEach(x=>{const k=+x.dataset.e;x.classList.toggle('cur',k===L.i);x.classList.toggle('done',k>=0&&k<L.i)})}
 function dots(){$('lDots').textContent=LN.clean?'1 of 2 clean':'Two clean times and it’s yours'}
 function renderLearn(){const L=LN;$('hLearn').textContent='Learn: '+KINDS[P.kind][0];
-  $('lPieces').innerHTML=[...Array(L.N).keys()].map(k=>{const a=k*2+1,b=Math.min(L.bs.length,a+1),g=L.p.learn[k]||{},dn=[g.rh?'right ✓':'',g.lh?'left ✓':''].filter(Boolean).join(' ');return`<button type="button" class="pre" data-lp="${k}" aria-pressed="${k===L.pc}"><b>${a===b?'Bar '+a:'Bars '+a+'–'+b}</b><span>${dn||'new'}</span></button>`}).join('');
+  $('lPieces').innerHTML=[...Array(L.N).keys()].map(k=>{const a=k*2+1,b=Math.min(L.bs.length,a+1),g=L.p.learn[k]||{},dn=g.both?'both hands ✓':[g.rh?'right ✓':'',g.lh?'left ✓':''].filter(Boolean).join(' ');return`<button type="button" class="pre" data-lp="${k}" aria-pressed="${k===L.pc}"><b>${a===b?'Bar '+a:'Bars '+a+'–'+b}</b><span>${dn||'new'}</span></button>`}).join('');
   document.querySelectorAll('[data-lh]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lh===L.hand)));
-  const ns=L.notes,lo=Math.min(...ns.map(x=>x.n)),hi=Math.max(...ns.map(x=>x.n)),W=L.t1-L.t0,y=n=>26+(hi-n)/Math.max(1,hi-lo)*200;let h='';
+  const ns=L.notes.some(heard)?L.notes.filter(heard):L.notes,lo=Math.min(...ns.map(x=>x.n)),hi=Math.max(...ns.map(x=>x.n)),W=L.t1-L.t0,y=n=>26+(hi-n)/Math.max(1,hi-lo)*200;let h='';
   L.bs.slice(L.pc*2,L.pc*2+2).forEach((b,i)=>{const t=L.R.bars[L.pc*2+i];h+=`<i class="st" style="left:${(t.t0-L.t0)/W*100}%"></i><span class="nm" style="left:calc(${(t.t0-L.t0)/W*100}% + 6px);top:2px"><b>${chordName(partChord(L.bs,P,L.pc*2+i))}</b></span>`});
-  for(const x of ns){const mine=!!x.lh===(L.hand==='lh'),e=mine?L.ev.findIndex(e=>Math.abs(e.t-x.t)<0.08&&e.ns.includes(x.n)):-1,l=Math.max(0,(x.t-L.t0)/W*100);h+=`<i class="nt ${mine?'mine':'oth'}" data-e="${e}" style="left:${l}%;width:${Math.max(1,Math.min(100-l,x.d/W*100-0.4))}%;top:${y(x.n)}px"></i>`;if(mine)h+=`<span class="nm" style="left:${l}%;top:${y(x.n)+9}px">${pcName(x.n)}</span>`}
+  for(const x of ns){const mine=myNote(x),e=mine?L.ev.findIndex(e=>Math.abs(e.t-x.t)<0.08&&e.ns.includes(x.n)):-1,l=Math.max(0,(x.t-L.t0)/W*100);h+=`<i class="nt ${mine?'mine':'oth'}" data-e="${e}" style="left:${l}%;width:${Math.max(1,Math.min(100-l,x.d/W*100-0.4))}%;top:${y(x.n)}px"></i>`;if(mine)h+=`<span class="nm" style="left:${l}%;top:${y(x.n)+9}px">${pcName(x.n)}</span>`}
   $('lRoll').innerHTML=h+'<i class="ph" id="lPh" hidden></i>';
   const f=L.pc*2;$('lWhy').innerHTML=`<p>${esc(whyPart(L.bs,P))}</p>`+[f,f+1].filter(i=>i<L.bs.length).map(i=>`<p><b>Bar ${i+1}, ${barTitle(L.bs,P,i)}:</b> ${esc(whyBar(i,L.bs,P))}</p>`).join('');
-  $('lSpd').value=S.lspd;$('lSpdV').textContent=S.lspd+'%';$('lAuto').checked=S.lauto;dots();tellNext()}
+  $('lSpd').value=S.lspd;$('lSpdV').textContent=S.lspd+'%';$('lAuto').checked=S.lauto;$('lOth').checked=S.lother;$('lOthL').hidden=L.hand==='both';dots();tellNext()}
 $('bLearn').onclick=()=>{const p=keepPart();store();openLearn(p)};
 $('lClose').onclick=closeLearn;$('lHear').onclick=()=>PB?stopPlay():hearPiece();
 $('lSpd').oninput=e=>{S.lspd=+e.target.value;$('lSpdV').textContent=S.lspd+'%';LN.r=100/S.lspd;save()};
+$('lOth').onchange=e=>{S.lother=e.target.checked;save();stopPlay();quiet();renderLearn()};
 $('lAuto').onchange=e=>{S.lauto=e.target.checked;save()};
 $('learnCard').addEventListener('click',e=>{const a=e.target.closest('[data-lp]'),b=e.target.closest('[data-lh]');if(a||b){stopPlay();LN.move=null;if(a)LN.pc=+a.dataset.lp;else LN.hand=b.dataset.lh;setPiece()}});
 $('bUp').onclick=()=>moveNote(1);$('bDown').onclick=()=>moveNote(-1);
