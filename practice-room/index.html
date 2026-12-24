@@ -130,7 +130,7 @@ h2.t{margin:0;font:700 24px/1.2 Lato,sans-serif;letter-spacing:0;text-transform:
 </main>
 </div>
 <section class="kbwrap" aria-label="Keyboard"><div class="wrap" style="overflow-x:auto"><div id="kb" class="kb"></div></div></section>
-<div class="wrap"><footer style="padding-top:14px">Test version 3. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
+<div class="wrap"><footer style="padding-top:14px">Test version 4. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs first. No piano? Use the laptop keys: the Z row plays from C3, the Q row from C4.</footer></div>
 <script>
 (()=>{
 'use strict';
@@ -343,14 +343,18 @@ function judge(E,mode,T,raw,start){
   const used=new Set(),got=[];let wrong=0,miss=0;
   all.forEach((es,b)=>{const s=anchor[b],t=anchor[b+1]-s;for(const e of es){const at=s+e.p*t,w=t/(e.h==='L'?E.l:E.r)*.5;let k=-1;ns.forEach((x,i)=>{if(used.has(i)||x.h!==e.h||Math.abs(x.t-at)>w)return;if(k<0||Math.abs(x.t-at)-(x.n===e.n?w:0)<Math.abs(ns[k].t-at)-(ns[k].n===e.n?w:0))k=i});
     if(k<0){miss++;continue}used.add(k);if(ns[k].n!==e.n)wrong++;got.push({...e,b,d:ns[k].t-at,t,v:ns[k].v})}});
+  /* right note, far from its place: a stumble, not a missing note plus an extra one */
+  const trip=new Set();all.forEach((es,b)=>es.forEach(e=>{if(got.some(x=>x.b===b&&x.h===e.h&&x.i===e.i))return;const k=ns.findIndex((x,i)=>!used.has(i)&&x.h===e.h&&x.n===e.n&&x.t>anchor[b]&&x.t<anchor[b+1]);if(k>=0){used.add(k);miss--;trip.add(b)}}));const slips=trip.size;
+  got.forEach(x=>{if(mode==='B'&&x.i&&Math.abs(x.d)>Math.max(.05,x.t*.07))trip.add(x.b)});
   const last=anchor[BARS]+gap,extra=ns.filter((x,i)=>!used.has(i)&&x.t<last-gap*1.8).length;
   const med=a=>{const s=[...a].sort((p,q)=>p-q);return s.length?s[s.length>>1]:0},avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
   if(mode!=='B'){const o=Math.max(-.09,Math.min(.09,med(got.map(g=>g.d))));got.forEach(g=>g.d-=o)}
   const Ts=anchor.slice(1).map((x,i)=>x-anchor[i]),real=mode==='B'?avg(Ts.slice(0,-1)):T,g=real/(E.l*E.r);
   const inner=mode==='B'?got.filter(x=>x.i):got,err=avg(inner.map(x=>Math.abs(x.d))),tol=Math.max(.03,.16*g);
   const spots=sl.map(s=>{const f=h=>avg(got.filter(x=>x.h===h&&x.i===s[h]).map(x=>x.d/x.t));return{p:s.p,L:s.L!=null?f('L'):null,R:s.R!=null?f('R'):null}});
-  const bad=miss+wrong+extra,slow=mode==='B'&&60/real<60/T*.9;
+  const bad=miss+wrong+extra+slips,slow=mode==='B'&&60/real<60/T*.9;
   const f=[];if(miss)f.push(`${miss} of ${need} notes missing.`);if(wrong)f.push(`${wrong} wrong ${wrong>1?'notes':'note'}.`);if(extra)f.push(`${extra} extra ${extra>1?'notes':'note'}.`);
+  if(mode==='B'&&trip.size&&trip.size<4){const t=[...trip].sort((a,b)=>a-b).map(b=>b+1);f.push(`You stumbled in bar${t.length>1?'s':''} ${t.length>1?t.slice(0,-1).join(', ')+' and '+t[t.length-1]:t[0]}. The other bars hold together.`)}
   /* the spot that is off in the same direction again and again */
   let w=null,apart=false;for(const h of['L','R'])for(let i=mode==='B'?1:0;i<(h==='L'?E.l:E.r);i++){const a=got.filter(x=>x.h===h&&x.i===i).map(x=>x.d);if(a.length<4)continue;const m=avg(a),se=Math.sqrt(avg(a.map(x=>(x-m)**2))/a.length);if(Math.abs(m)>Math.max(.022,tol*.75,2.5*se)&&(!w||Math.abs(m)>Math.abs(w.m)))w={h,i,m}}
   const ord=['1st','2nd','3rd','4th'];if(w)f.push(`Your ${ord[w.i]} ${w.h==='L'?'left':'right'}-hand note comes ${w.m<0?'too early':'too late'}, by ${Math.round(Math.abs(w.m)*1000)} thousandths of a second.`);
@@ -358,7 +362,7 @@ function judge(E,mode,T,raw,start){
     if(E.s==='c'){const ch=avg([1,3,5].map(b=>Ts[b])),ot=avg([0,2,4,6].map(b=>Ts[b]));if(ch>ot*1.1)f.push('You slow down before the chord changes.')}
     const a=avg(Ts.slice(0,3)),z=avg(Ts.slice(4,7));if(z<a*.88)f.push('You speed up along the way.');else if(z>a*1.14)f.push('You slow down along the way.')}
   const clean=bad<=Math.max(1,need*.04)&&err<=tol&&!apart&&!(w&&Math.abs(w.m)>tol),near=bad<=need*.12&&err<=tol*1.7;
-  return{grade:clean?'c':near?'n':'m',slow,f,err,tol,spots,miss,wrong,extra,real,need}}
+  return{grade:clean?'c':near?'n':'m',slow,f,err,tol,spots,miss,wrong,extra,real,need,anchor}}
 
 /* ===== playing ===== */
 const active=new Map(),liveV=new Map();let P=null,last=null,res=null,wait=0,curBar=0;
@@ -409,7 +413,7 @@ function finish(){const p=P,now=ac.currentTime;stop();if(p.mode==='H'){render();
   if(ok)g.best=Math.max(g.best,g.v,own);if(jump){g.v=own;g.hold=true}
   const [a,b]=g.log.slice(-2);
   if(jump);else if(a==='c'&&b==='c'&&!g.hold){g.v=Math.min(goal+20,Math.max(g.v+1,Math.round(g.v*1.06)));g.hold=true}else if(a==='m'&&b==='m'&&!g.hold){g.v=Math.max(6,Math.min(g.v-1,Math.round(g.v*.9)));g.hold=true}else g.hold=false;
-  if(jump)r.sp=`You played at ${own}, faster than the ${v0} asked. ${own} is your new speed.`;else if(g.v!==v0&&g.v>v0)r.sp=`Two clean rounds: a bit faster now, ${g.v}.`;else if(g.v<v0)r.sp=`Slowing down to ${g.v}. Get it clean there first.`;else if(ok)r.sp='One more like this and it speeds up.';else if(r.grade==='c')r.sp=`Even, but slower than asked: you played at ${Math.round(60/r.real)}.`;
+  if(jump)r.sp=`You played at ${own}, faster than the ${v0} asked. ${own} is your new speed.`;else if(g.v!==v0&&g.v>v0)r.sp=`Two clean rounds: a bit faster now, ${g.v}.`;else if(g.v<v0)r.sp=`Slowing down to ${g.v}. Get it clean there first.`;else if(ok)r.sp='One more like this and it speeds up.';else if(!ok&&p.mode==='B'&&60/r.real>v0*1.3)r.sp=`You played at ${Math.round(60/r.real)}, much faster than the ${v0} asked. Slow down and get it clean first.`;else if(r.grade==='c')r.sp=`Even, but slower than asked: you played at ${Math.round(60/r.real)}.`;
   if(ok&&g.best>=goal)r.sp='You’ve reached the goal speed here. Time for the next exercise.';
   res=r;if(S.auto)wait=now+(p.mode==='B'?1.2:6);store();render()}
 
