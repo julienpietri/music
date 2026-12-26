@@ -126,6 +126,12 @@ dialog h2{margin:0 0 6px;font:700 22px/1.2 Lato,sans-serif}
 body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}body>.wrap{width:100%;flex:1;display:flex;flex-direction:column}body>.wrap>main{flex:1;display:flex;flex-direction:column;min-width:0}
 main>*{flex:none}main>.quiet{align-self:flex-start}.playing .stage{flex:1}main>.resu{margin:auto 0}
 .shapes{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.shapes div{flex:1;min-width:120px;padding:14px 18px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.shapes b{color:var(--soft);font-size:16px}.shapes p{margin:2px 0 4px;font-size:30px;font-weight:700;letter-spacing:.06em}.shapes span{color:var(--soft)}.shapes u{text-decoration-color:var(--echo);text-decoration-thickness:3px;text-underline-offset:6px}
+.rooms{align-self:flex-start;margin-bottom:18px}.rooms button{padding:8px 20px}
+.hmap.z3{grid-template-columns:repeat(3,minmax(0,1fr))}.hmap.z4{grid-template-columns:repeat(4,minmax(0,1fr))}.z3 .tile span,.z4 .tile span{display:block}.z3 .tile .bar,.z4 .tile .bar{margin:12px 0 6px}.z3 .tile{padding:18px 20px}
+@media (max-width:700px){.hmap.z3{grid-template-columns:1fr}.hmap.z4{grid-template-columns:1fr 1fr}}
+.chips button.c{padding:6px 14px}.chips button.zq::after{content:' ✓';color:var(--echo)}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}.slots div{height:92px;display:grid;place-items:center;border:1px solid var(--line);border-radius:14px;background:var(--panel);font-weight:700;font-size:40px;color:var(--text)}.slots .nxt{border-color:var(--line2);border-style:dashed;color:var(--dim)}.slots .cur{border-color:var(--text);background:var(--card2)}
+.goes{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px 12px;margin-top:14px}.goes .tile b{font-size:26px}.goes .tile span{display:block;min-height:2.9em}.goes .acts{margin-top:10px}
 </style>
 </head>
 <body>
@@ -149,7 +155,7 @@ main>*{flex:none}main>.quiet{align-self:flex-start}.playing .stage{flex:1}main>.
   <div class="row"><span class="lb">Volume</span><div class="range"><input id="vol" type="range" min="30" max="130" step="5" aria-label="Volume"><span class="val" id="volV"></span></div></div>
   <div class="row"><span class="lb">Plays on</span><select id="outSel" aria-label="Plays on"></select></div>
   <div class="row" id="inRow" hidden><span class="lb">Piano</span><select id="inSel" aria-label="Piano input"></select></div>
-  <p class="desc">Test version 10. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs. No piano? The Z row plays from C3, the Q row from C4.</p>
+  <p class="desc">Test version 11. Open it in Chrome. On Windows only one app can use the piano at a time, so close Cakewalk and the other piano tabs. No piano? The Z row plays from C3, the Q row from C4.</p>
   <div class="row"><button type="button" class="btn pri" id="bClose">Close</button></div>
 </dialog>
 <script>
@@ -417,7 +423,7 @@ function judge(E,mode,T,raw,start){
 const active=new Map(),liveV=new Map();let P=null,last=null,res=null,wait=0,curBar=0;
 function noteOn(n,v,src,t){audio();t=t==null?ac.currentTime:t;
   if(src!=='midi'){liveV.get(n)?.stop(ac.currentTime);liveV.set(n,voice(n,v,ac.currentTime,null))}
-  keyEl(n,'down',true);const r={n,v,t,off:null};active.set(n,r);if(Q){heard();return}if(!P||P.mode==='H')return;
+  keyEl(n,'down',true);const r={n,v,t,off:null};active.set(n,r);if(S.room==='c'){zheard(n,r,true,t);return}if(Q){heard();return}if(!P||P.mode==='H')return;
   if(P.sent.some(x=>x.n===n&&Math.abs(x.at-t)<.08))return;
   /* both hands: nothing counts until the two first keys land together */
   if(P.mode==='B'&&!P.on){const x=P.E.bar(0),f=[x.L[0],x.R[0]],o=P.first;if(!f.includes(n))return;if(o&&o.n!==n&&t-o.t<.18){P.on=true;P.t0=P.t1=o.t;P.notes.push(o,r);P.F=follow(P.E);P.F.push(o);P.F.push(r);res=null;setBar(0,true);status();dot('L',0,'on');dot('R',0,'on')}else P.first=r;return}
@@ -428,7 +434,7 @@ function noteOn(n,v,src,t){audio();t=t==null?ac.currentTime:t;
   if(P.mode==='B'&&P.notes.length===4){const q=P.notes,x=P.E.bar(0);if(q[3].t-q[2].t<.1&&q[2].t-q[1].t>P.T*.6&&q[2].n!==q[3].n&&[q[2].n,q[3].n].every(n=>n===x.L[0]||n===x.R[0])){q.splice(0,2);P.t0=P.t1=q[0].t;P.F=follow(P.E);q.forEach(x=>P.F.push(x));setBar(0,true);dot('L',0,'on');dot('R',0,'on');return}}
   if(P.mode==='B'){const m=P.F.push(r);setBar(P.F.b);if(m)dot(m.h,m.i,'on');if(P.F.done&&!P.end)P.end=t+.4;return}
   hitDot(n)}
-function noteOff(n,src,t){if(!ac)return;t=t==null?ac.currentTime:t;if(src!=='midi'&&liveV.has(n)){liveV.get(n).stop(ac.currentTime);liveV.delete(n)}keyEl(n,'down',false);const r=active.get(n);if(r){r.off=t;active.delete(n)}if(Q)heard()}
+function noteOff(n,src,t){if(!ac)return;t=t==null?ac.currentTime:t;if(src!=='midi'&&liveV.has(n)){liveV.get(n).stop(ac.currentTime);liveV.delete(n)}keyEl(n,'down',false);const r=active.get(n);if(r){r.off=t;active.delete(n)}if(S.room==='c'){zheard(n,r,false,t);return}if(Q)heard()}
 function pedal(){}
 function start(mode,keep){stop();audio();wait=0;if(!keep)res=null;const E=exo(S.ex),T=60/pg().v,list=[],t0=ac.currentTime+.35,n=mode==='H'?BARS:mode==='B'?0:LEAD;
   const put=(b,bi,hs)=>{const x=E.bar(bi);for(const h of hs)x[h].forEach((k,i)=>list.push({t:t0+(b+i/x[h].length)*T,n:k,v:(h==='L'?54:64)+(i?0:10),d:T/x[h].length*.88,h,i,b:bi}))};
@@ -436,8 +442,8 @@ function start(mode,keep){stop();audio();wait=0;if(!keep)res=null;const E=exo(S.
   if(mode==='L'||mode==='R')for(let b=0;b<BARS;b++)put(n+b,b,mode==='L'?'R':'L');
   list.sort((a,b)=>a.t-b.t);
   P={mode,E,T,t0,t1:t0+n*T,list,i:0,d:outDev(),off:[],voices:[],used:new Set(),sent:[],timers:[],notes:[],end:mode==='H'?t0+BARS*T+.3:mode==='B'?0:t0+(n+BARS)*T+.35,said:'',on:false,early:0,other:0};setBar(0);render()}
-function stop(){wait=0;if(Q){Q=null;try{speechSynthesis.cancel()}catch(e){}}if(!P)return;const p=P;P=null;p.timers.forEach(clearTimeout);for(const n in kels)keyEl(n,'echo',false);if(p.d){const at=performance.now()+140;try{for(const n of p.used)p.d.send([0x80,n,0],at)}catch(e){}}else p.voices.forEach(v=>{try{v.stop(ac.currentTime)}catch(e){}})}
-function tick(){if(!ac)return;const now=ac.currentTime;if(Q){learnTick(now);return}
+function stop(){wait=0;zstop();if(Q){Q=null;try{speechSynthesis.cancel()}catch(e){}}if(!P)return;const p=P;P=null;p.timers.forEach(clearTimeout);for(const n in kels)keyEl(n,'echo',false);if(p.d){const at=performance.now()+140;try{for(const n of p.used)p.d.send([0x80,n,0],at)}catch(e){}}else p.voices.forEach(v=>{try{v.stop(ac.currentTime)}catch(e){}})}
+function tick(){if(!ac)return;const now=ac.currentTime;if(Z){ztick(now);return}if(Q){learnTick(now);return}
   if(wait&&!P){const s=Math.ceil(wait-now);if(now>=wait){start(S.mode,S.mode==='B');return}const e=$('cd');if(e)e.textContent=S.mode==='B'?'':`Again in ${s}. The space bar stops it.`;return}
   if(!P)return;const p=P,ahead=now+.12;
   while(p.i<p.list.length&&p.list[p.i].t<ahead){const e=p.list[p.i++],at=Math.max(now,e.t),v=Math.max(1,Math.min(127,Math.round(e.v*S.vol/100)));
@@ -519,13 +525,13 @@ const did=(ex,w)=>w==='Q'?!!LN[ex]||best(ex,'B')>0:best(ex,w)>0||best(ex,'B')>0;
 const todo=ex=>ways(ex).find(w=>!did(ex,w))||'B';
 const title=ex=>`${RH[ex.slice(0,2)].l} against ${RH[ex.slice(0,2)].r}`;
 const setStep=w=>{step=w;if(w!=='Q')S.mode=w;save()};
-const isPlay=()=>!!Q||!!P&&!(P.mode==='B'&&!P.on&&res);
+const isPlay=()=>!!Z||!!Q||!!P&&!(P.mode==='B'&&!P.on&&res);
 const btn=(a,l,c='btn',x='')=>`<button type="button" class="${c}" data-a="${a}"${x}>${l}</button>`;
 const words=()=>`<p class="say" id="say">${slots(exo(S.ex).l,exo(S.ex).r).map(s=>`<span>${word(s)}</span>`).join(' ')}</p>`;
 
 function setBar(b,f){if(!f&&b===curBar&&$('dia')?.firstChild)return;curBar=b;drawDia();if(P&&P.mode!=='H'&&P.E.s==='c'&&b%2&&b<BARS-1&&P.E.chord(b+1)!==P.E.chord(b))speak(vc(P.E.chord(b+1)))}
 function bigChord(E){const n=curBar<BARS-1&&E.chord(curBar+1)!==E.chord(curBar)?cName(E.chord(curBar+1)):'';return`<div class="huge">${chName(E,curBar)}</div><div class="nx"${n?'':' style="visibility:hidden"'}>next<b>${n||'F'}</b></div>`}
-function drawDia(){const E=exo(S.ex),x=E.bar(curBar),d=$('dia'),big=document.body.classList.contains('playing');
+function drawDia(){if(S.room==='c'){zwant();return}const E=exo(S.ex),x=E.bar(curBar),d=$('dia'),big=document.body.classList.contains('playing');
   if(d){const H=d.clientHeight||176,y={R:H*.32,L:H*.7},r=(big?31:23)+9;let h='';
     for(const hd of['R','L']){h+=`<i class="ln" style="top:${y[hd]}px"></i><span class="hn" style="top:${hd==='R'?8:H-28}px">${hd==='R'?'Right':'Left'} hand</span>`;x[hd].forEach((n,i)=>h+=`<span class="n" data-d="${hd}${i}" style="left:${X(i/x[hd].length)}%;top:${y[hd]}px">${pcName(n)}</span>`);h+=`<span class="n ghost" style="left:${X(1)}%;top:${y[hd]}px"></span>`}
     if(res&&res.spots&&!isPlay())for(const s of res.spots)for(const hd of['R','L'])if(s[hd]!=null)h+=`<i class="got" style="left:${X(s.p+s[hd])}%;top:${y[hd]+(hd==='R'?-r:r)}px"></i>`;
@@ -541,7 +547,7 @@ function status(){render()}
 
 const VIEW={
 home(){const ex=S.ex,w=todo(ex),g=RH[ex.slice(0,2)].goal,b=best(ex,'B');
-  return`<div class="cont"><div><small>${Object.values(PG).some(g=>g.log.length)?'Continue where you left off':'Start here'}</small><h2 class="t">${title(ex)}: ${STEPS[ex[2]].n.toLowerCase()}</h2><p class="lead">Next: <b>${WAY[w].n}</b>. ${b?`Your best is ${b}, the goal is ${g}.`:WAY[w].d+'.'}</p></div>${btn('cont','Continue','btn pri big',' id="main"')}</div>
+  return zrooms()+`<div class="cont"><div><small>${Object.values(PG).some(g=>g.log.length)?'Continue where you left off':'Start here'}</small><h2 class="t">${title(ex)}: ${STEPS[ex[2]].n.toLowerCase()}</h2><p class="lead">Next: <b>${WAY[w].n}</b>. ${b?`Your best is ${b}, the goal is ${g}.`:WAY[w].d+'.'}</p></div>${btn('cont','Continue','btn pri big',' id="main"')}</div>
   <div class="hmap">${Object.keys(RH).map(k=>`<span class="rw">${title(k)}</span>`+Object.keys(STEPS).map(s=>{const e=k+s,b=best(e,'B'),g=RH[k].goal,n=ways(e).filter(w=>did(e,w)).length;return`<button type="button" class="tile${e===ex?' cur':''}" data-ex="${e}"><b>${STEPS[s].n}</b><span>${b>=g?'Goal reached: '+b:b?`${b} of ${g}`:n?`${n} of ${ways(e).length} steps`:'New'}</span><span class="bar"><i style="width:${Math.min(100,b/g*100)}%"></i></span></button>`}).join('')).join('')}</div>
   <p class="desc">The number is your best clean speed with both hands, in bars a minute. Practised today: ${DAY.d===today()?Math.round(DAY.s/60):0} min.</p>`},
 ex(){const E=exo(S.ex),g=pg(),W=ways(S.ex);
@@ -581,9 +587,9 @@ const last_=()=>last?`<details><summary>All details</summary>${btn('midi','Save 
 function render(){spell=[MIX,FLAT,FLAT,SHARP][KEYS4.findIndex(k=>k[0]===+S.key)]||MIX;labelKb();
   if(!step||!ways(S.ex).includes(step))step=todo(S.ex);
   if(res&&res.learnt&&!LN[S.ex]&&!exo(S.ex).part){LN[S.ex]=1;try{localStorage.setItem('pr.learned',JSON.stringify(LN))}catch(e){}}
-  const v=isPlay()?'play':res?'res':home?'home':'ex',open=$('v').querySelector('details')?.open&&v==='res';
+  const zz=S.room==='c',v=zz?zview():isPlay()?'play':res?'res':home?'home':'ex',open=$('v').querySelector('details')?.open&&v==='res';
   document.body.classList.toggle('playing',v==='play');$('kbw').hidden=v==='home';
-  $('v').innerHTML=VIEW[v]();if(open)$('v').querySelector('details').open=true;$('v').querySelector('details')?.addEventListener('toggle',drawDia);
+  $('v').innerHTML=(zz?ZV:VIEW)[v]();if(open)$('v').querySelector('details').open=true;$('v').querySelector('details')?.addEventListener('toggle',drawDia);
   $('voice').checked=S.voice;$('auto').checked=S.auto;$('vol').value=S.vol;$('volV').textContent=S.vol+'%';
   $('key').innerHTML=KEYS4.map(k=>`<option value="${k[0]}">${pcName(k[2])} minor</option>`).join('');$('key').value=S.key;
   $('nEn').setAttribute('aria-pressed',String(!S.fr));$('nFr').setAttribute('aria-pressed',String(S.fr));drawDia()}
@@ -591,6 +597,186 @@ function saveMidi(){if(!last||framed)return;const mid=last.mid,nm=last.nm;
   const tr=(h,t)=>chunk(trackData(last.notes.filter(x=>(x.n<=mid?'L':'R')===h).flatMap(x=>[{t:x.t,n:x.n,v:x.v,on:true},{t:x.off,n:x.n,on:false}]),960,0,metaName(t)));
   const bytes=new Uint8Array([0x4D,0x54,0x68,0x64,0,0,0,6,0,1,0,3,1,224,...chunk([...metaName(nm),0,0xFF,0x51,3,7,0xA1,0x20,0,0xFF,0x2F,0]),...tr('R','Right hand'),...tr('L','Left hand')]);
   const u=URL.createObjectURL(new Blob([bytes],{type:'audio/midi'})),a=document.createElement('a');a.href=u;a.download=nm+'.mid';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}
+
+
+/* ===== Room 2: chords =====
+   Find: hear a name, hold the chord. Change: go round a loop, moving as little as possible. Build: what goes with what.
+   Any place on the keyboard counts. No clock: the app follows. */
+const zId={},zAll={};
+const ZSETS=[{k:'w',n:'White keys',d:'Six chords without black keys',c:['C','Am','F','G','Em','Dm']},
+ {k:'b',n:'One black key',d:'Same shapes, the middle key is black',c:['D','A','E','Cm','Gm','Fm']},
+ {k:'f',n:'Around F minor',d:'The key most of your recordings are in',c:['Fm','A♭','D♭','E♭','Cm','B♭m']},
+ {k:'r',n:'All the others',d:'Two or three black keys, mostly',c:['B♭','Bm','F♯m','C♯m','B','F♯','G♯m','E♭m']}];
+const LET='CDEFGAB',LPC=[0,2,4,5,7,9,11];
+for(const id of new Set(ZSETS.flatMap(s=>s.c))){const mi=id.endsWith('m'),rt=mi?id.slice(0,-1):id,l=LET.indexOf(rt[0]),pc=mod(LPC[l]+(rt[1]==='♭'?-1:rt[1]==='♯'?1:0),12),pcs=[pc,(pc+(mi?3:4))%12,(pc+7)%12];
+  const nm=pcs.map((p,i)=>{const k=(l+2*i)%7,d=mod(p-LPC[k]+6,12)-6;return LET[k]+(d<0?'♭'.repeat(-d):'♯'.repeat(d))});
+  zAll[id]={id,rt,mi,pc,pcs,nm};zId[pc+(mi?'m':'')]=id}
+const zn=x=>S.fr?DO[x[0]]+x.slice(1):x,zc=id=>zn(zAll[id].rt)+(zAll[id].mi?'m':'');
+const zs=x=>zn(x).replace('♭',S.fr?' bémol':' flat').replace('♯',S.fr?' dièse':' sharp');
+const zsay=id=>zs(zAll[id].rt)+(zAll[id].mi?(S.fr?' mineur':' minor'):(S.fr?' majeur':' major'));
+const zlong=id=>zn(zAll[id].rt)+(zAll[id].mi?' minor':' major');
+const zname=(id,n)=>zAll[id].nm[zAll[id].pcs.indexOf(mod(n,12))];
+const zeq=(ns,id)=>{const s=new Set(ns.map(n=>n%12));return s.size===3&&zAll[id].pcs.every(p=>s.has(p))};
+const zwhat=ns=>Object.keys(zAll).find(id=>zeq(ns,id));
+/* the right hand's part: from the top down until the three notes are there */
+const ztop=ns=>{const o=[],s=new Set();for(const n of[...ns].sort((a,b)=>b-a))if(!s.has(n%12)){s.add(n%12);o.unshift(n)}return o};
+const zroot=id=>{let r=zAll[id].pc;while(r<55)r+=12;return[r,r+(zAll[id].mi?3:4),r+7]};
+const zdist=(a,b)=>a.reduce((s,x,i)=>s+Math.abs(x-b[i]),0);
+/* nearest way to play a chord from where the hand is now */
+function znear(id,from){if(!from||from.length!==3)return zroot(id);let b=null,bd=1e9;for(let o=36;o<=84;o+=12)for(let i=0;i<3;i++){const p=zAll[id].pcs,v=[0,1,2].map(k=>p[(i+k)%3]);const a=[o+v[0]];for(const x of v.slice(1)){let n=o+x;while(n<=a[a.length-1])n+=12;a.push(n)}const m=(a[0]+a[2])/2,d=zdist(a,from)+(m<55||m>80?6:0);if(d<bd){bd=d;b=a}}return b}
+const zbass=id=>{let r=zAll[id].pc+36;return r<41?r+12:r};
+const zline=ids=>{let p=null;return ids.map(id=>p=znear(id,p))};
+/* what stays and what moves; notes that stay are named first */
+function zmove(a,A,b,B,f,fr){const stay=B.filter(n=>A.includes(n)),x=A.filter(n=>!B.includes(n)),y=B.filter(n=>!A.includes(n));
+  return(stay.length?(fr?'Garde ':'Keep ')+stay.map(n=>f(zname(b,n))).join(fr?' et ':' and ')+'. ':'')+y.map((n,i)=>`${f(zname(a,x[i]))}, ${n>x[i]?(fr?'monte à':'up to'):(fr?'descend à':'down to')} ${f(zname(b,n))}`).join('. ')+'.'}
+
+let ZD={f:{},l:{},my:[]};try{ZD=Object.assign(ZD,JSON.parse(localStorage.getItem('pr.chords')||'{}'))}catch(e){}
+const zsave=()=>{try{localStorage.setItem('pr.chords',JSON.stringify(ZD))}catch(e){}};
+const zf=id=>ZD.f[id]||{n:0,ok:0,t:0},QUICK=3,zknown=id=>zf(id).ok>=2;
+const ZLOOPS=[['Am','F','C','G'],['Em','C','G','D'],['Dm','Am','F','C'],['Fm','D♭','A♭','E♭'],['Cm','A♭','E♭','B♭'],['Fm','Cm','D♭','B♭m']];
+const zkey=l=>l.join(' '),zl=l=>ZD.l[zkey(l)]||{st:1,g:null};
+let zp='home',Z=null,zr=null,zset=0,zloop=ZLOOPS[0],zn4=2,zpair=null,zmine=[],zheld=null;
+if(S.zset>=0&&S.zset<ZSETS.length)zset=S.zset;if(Array.isArray(S.zloop)&&S.zloop.length===4&&S.zloop.every(c=>zAll[c]))zloop=S.zloop;
+const zseq=()=>zpair||zloop.slice(0,zn4);
+const zstage=()=>{zpair=null;zn4=Math.min(4,Math.max(2,zl(zloop).st+1))};zstage();
+
+/* --- sound: every note on its own timer, so Stop is immediate --- */
+let zt=[],zon=new Map(),zsent=[];
+function zplay(list){for(const e of list)zt.push(setTimeout(()=>{const d=outDev(),v=Math.max(1,Math.min(127,Math.round(e.v*S.vol/100)));let vo=null;if(d){try{d.send([0x90,e.n,v])}catch(x){}}else vo=voice(e.n,v,ac.currentTime,null);
+    const h={d,vo};zon.set(h,e.n);zsent.push({n:e.n,t:ac.currentTime});if(zsent.length>12)zsent.shift();keyEl(e.n,'echo',true);if(e.f)e.f();
+    zt.push(setTimeout(()=>zoff(h),e.d*1000))},e.t*1000))}
+function zoff(h){if(!zon.has(h))return;const n=zon.get(h);zon.delete(h);if([...zon.values()].includes(n)){h.vo?.stop(ac.currentTime);return}if(h.d){try{h.d.send([0x80,n,0])}catch(e){}}else h.vo.stop(ac.currentTime);keyEl(n,'echo',false)}
+function zhush(){zt.forEach(clearTimeout);zt=[];for(const h of[...zon.keys()])zoff(h)}
+const zchime=(ns,w)=>zplay(ns.map((n,i)=>({n,t:w+i*.16,d:.9,v:48})));
+function zstop(){zhush();if(Z){zkeep();Z=null;try{speechSynthesis.cancel()}catch(e){}}}
+/* the round as played, for Save MIDI */
+function zkeep(){const r=Z.rec;if(r.length<4)return;const now=ac.currentTime,z=r[0].t,f=q=>+(q-z).toFixed(4);
+  last={mid:54,nm:(Z.k==='f'?'Chords find '+ZSETS[zset].n:'Chords change '+Z.seq.join(' ')).replace(/♭/g,'b').replace(/♯/g,'s'),notes:r.map(q=>({n:q.n,v:q.v,t:f(q.t),off:f(Math.max(q.off??now,q.t+.03))}))};
+  try{localStorage.setItem('pr.last',JSON.stringify(last))}catch(e){}
+  if(DAY.d!==today())DAY={d:today(),s:0};DAY.s+=Math.max(0,r[r.length-1].t-z);store()}
+
+/* --- Find --- */
+const ZN=12;
+function zpick(){const c=ZSETS[zset].c,seen=c.filter(x=>zf(x).n),open=seen.filter(x=>!zf(x).ok),fresh=c.filter(x=>!zf(x).n);
+  if(fresh.length&&(open.length<2||seen.length<2))if(fresh[0]!==Z.c)return fresh[0];
+  const q=seen.filter(x=>x!==Z.c),w=q.map(x=>zf(x).ok?(zknown(x)?1:2)+Math.min(3,zf(x).t/2):4);let r=Math.random()*w.reduce((a,b)=>a+b,0);for(let i=0;i<q.length;i++)if((r-=w[i])<=0)return q[i];return q[q.length-1]||fresh[0]}
+function zask(){const id=Z.c=zpick();Z.help=!zf(id).n;Z.isnew=Z.help;Z.t=ac.currentTime;Z.bad=null;Z.slip=false;Z.i++;Z.nag=0;speak(zsay(id)+'.'+(Z.help?' '+zAll[id].nm.map(zs).join(', ')+'.':''));if(Z.help)zchime(zroot(id),1.6);render()}
+function zhelp(){const id=Z.c;Z.help=true;Z.nag++;Z.said=ac.currentTime;speak(zsay(id)+'. '+zAll[id].nm.map(zs).join(', ')+'.');zchime(zroot(id),1.6);render()}
+function zfound(t){const id=Z.c,s=Math.max(.1,t-Z.t),f=ZD.f[id]||(ZD.f[id]={n:0,ok:0,t:0});f.n++;const was=zknown(id);
+  if(Z.help)f.ok=0;else{f.t=f.t?+(f.t*.5+s*.5).toFixed(2):+s.toFixed(2);f.ok=s<=QUICK&&!Z.slip?f.ok+1:Math.min(f.ok,1)||(s<=QUICK*2?1:0)}
+  Z.log.push({id,s,help:Z.help,isnew:Z.isnew,slip:Z.slip});if(!was&&zknown(id))Z.up.push(id);zsave();zhush();Z.due=t+.55;const m=$('zm');if(m)m.innerHTML='<b>Yes.</b>'}
+
+/* --- Change --- */
+const zneed=()=>Z.seq[Z.i%Z.seq.length];
+function znext(full){const id=zneed(),to=Z.to;if(!Z.rh){speak(zsay(id)+'. '+to.map(n=>zs(zname(id,n))).join(', ')+'.'+(Z.both?(S.fr?' Main gauche, ':' Left hand, ')+zs(zAll[id].rt)+'.':''));zchime(Z.both?[zbass(id),...to]:to,1.8);return}
+  speak(zsay(id)+'.'+(full?' '+zmove(Z.at,Z.rh,id,to,zs,S.fr):''));if(full)zchime(to.filter(n=>!active.has(n)),2.6)}
+const zok=(ns,id)=>zeq(ns,id)&&(!Z.both||(()=>{const s=[...ns].sort((a,b)=>a-b);return s[0]%12===zAll[id].pc&&new Set(s.slice(1).map(n=>n%12)).size===3})());
+function zland(t){const id=zneed(),rh=ztop([...active.keys()]);
+  if(Z.rh){const g=Math.max(0,t-(Z.brk??t));Z.log.push({a:Z.at,b:id,s:g,wrong:Z.wrong,jump:zdist(rh,Z.rh)>zdist(Z.to,Z.rh)+7,help:Z.asked});if(Z.log.length>=Z.n){Z.end=t+.5}}
+  Z.at=id;Z.rh=rh;Z.brk=null;Z.wrong=0;Z.asked=0;Z.i++;Z.to=znear(zneed(),rh);Z.said=t;zhush();if(!Z.end)Z.due=t+.45;render()}
+
+/* every key, up or down */
+function zheard(n,r,on,t){
+  const ns=[...active.keys()];
+  if(!Z){const w=zwhat(ns);if(w&&w!==zheld&&zp==='build'){zheld=w;const e=$('zh');if(e)e.innerHTML=zheldRow()}return}
+  if(on)Z.rec.push(r);Z.touch=t;Z.held=t;
+  /* a piano that sends the app's own notes back must not answer for you */
+  if(ns.length&&ns.every(k=>zsent.some(x=>x.n===k&&Math.abs(x.t-active.get(k).t)<.06)))return;
+  if(Z.k==='f'){if(!Z.due&&zeq(ns,Z.c))zfound(t);return}
+  if(Z.end)return;
+  const id=zneed();if(zok(ns,id)){zland(t);return}
+  if(Z.rh){if(zok(ns,Z.at)){Z.brk=null;return}
+    if(Z.brk==null)Z.brk=t;if(on&&!zAll[id].pcs.includes(n%12)&&!zAll[Z.at].pcs.includes(n%12))Z.wrong++}}
+function ztick(now){
+  if(Z.k==='f'){
+    if(Z.due){if(now<Z.due)return;Z.due=0;if(Z.i>=ZN){zdone();return}zask();return}
+    const ns=[...active.keys()];
+    /* three keys held, but another chord: say which one it is */
+    if(new Set(ns.map(n=>n%12)).size===3&&now-Z.held>.8){const w=zwhat(ns);if(Z.bad!==(w||'?')){Z.bad=w||'?';Z.slip=true;if(w){speak((S.fr?'Ça, c’est ':'That’s ')+zsay(w)+'.');Z.said=now}const m=$('zm');if(m)m.innerHTML=w?`That’s <b>${zc(w)}</b>. Looking for <b>${zc(Z.c)}</b>.`:'Not yet.'}}
+    if(Z.nag<3&&now-Math.max(Z.t,Z.said||0,(Z.touch||0)-2)>(Z.help?8:6))zhelp();
+    return}
+  if(Z.end){if(now>Z.end)zdone();return}
+  if(Z.due&&now>=Z.due){Z.due=0;if(Z.brk==null){Z.said=now;znext(Z.log.length<Z.seq.length&&!Z.quiet)}}
+  if(!Z.due&&Z.asked<3&&now-Math.max(Z.said,(Z.touch||0))>7){Z.said=now;if(Z.rh&&Z.brk==null&&active.size>2){/* still holding: no hurry */Z.asked++;speak((S.fr?'Ensuite, ':'Next, ')+zsay(zneed())+'.')}else{Z.asked++;znext(true)}}}
+
+function zstart(){halt();audio();zr=null;zheld=null;const now=ac.currentTime;
+  if(zp==='find'){Z={k:'f',i:0,c:null,log:[],up:[],rec:[],due:0};zask();return}
+  const seq=zseq();Z={k:'c',seq,i:0,n:seq.length===2?12:seq.length*4,log:[],rec:[],both:!!S.zboth,at:null,rh:null,to:znear(seq[0],null),brk:null,wrong:0,asked:0,said:now,due:0,end:0};znext(true);render()}
+const zmed=a=>{const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]};
+const zand=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a[a.length-1]:a[0]||'';
+function zdone(){const q=Z;zstop();
+  if(q.k==='f'){const own=q.log.filter(x=>!x.help),slow=own.filter(x=>x.s>QUICK).sort((a,b)=>b.s-a.s)[0],nw=[...new Set(q.log.filter(x=>x.isnew).map(x=>x.id))],hp=[...new Set(q.log.filter(x=>x.help&&!x.isnew).map(x=>x.id))],all=ZSETS[zset].c.every(zknown);
+    const f=[];if(q.up.length)f.push(`Now quick: ${zand([...new Set(q.up)].map(zc))}.`);if(nw.length)f.push(`New today: ${zand(nw.map(zc))}.`);if(hp.length)f.push(`Needed help: ${zand(hp.map(zc))}. You’ll get ${hp.length>1?'them':'it'} more often.`);if(slow)f.push(`Slowest on your own: ${zc(slow.id)}, ${slow.s.toFixed(1)} s.`);
+    const sl=[...new Set(own.filter(x=>x.slip).map(x=>x.id))];if(sl.length)f.push(`Another chord first: ${zand(sl.map(zc))}.`);
+    zr={head:all?'All quick.':`${own.length} of ${q.log.length}`,fix:all?`You know every chord in “${ZSETS[zset].n}”.`:own.length?'found by name, without help.':'You’ve met your first chords. Next round, some come back by name only.',f,all}}
+  else{const P2=new Map();for(const x of q.log){const k=x.a+' '+x.b;P2.set(k,[...(P2.get(k)||[]),x])}
+    const rows=[...P2.values()].map(v=>({a:v[0].a,b:v[0].b,s:zmed(v.map(x=>x.s)),j:v.filter(x=>x.jump).length,w:v.reduce((s,x)=>s+x.wrong,0),h:v.some(x=>x.help)})).sort((a,b)=>b.s-a.s),w=rows[0],m=zmed(q.log.map(x=>x.s)),bad=q.log.reduce((s,x)=>s+x.wrong,0);
+    const good=w.s<=.45&&bad<=2,near=w.s<=1.1,f=[];
+    const jp=rows.filter(r=>r.j);if(jp.length)f.push(`Your hand jumped for ${zand([...new Set(jp.map(r=>zc(r.b)))])}. There was a closer place: the lit keys show it.`);
+    if(bad)f.push(`${bad} wrong ${bad>1?'keys':'key'} on the way.`);
+    for(const r of rows)f.push(`${zc(r.a)} to ${zc(r.b)}: ${r.s<.1?'no gap':r.s.toFixed(1)+' s gap'}.`);
+    const mine=!zpair;if(good&&mine){const k=zkey(zloop),o=zl(zloop);ZD.l[k]={st:Math.max(o.st,zn4),g:+m.toFixed(2)};zsave()}
+    zr={head:good?'Smooth.':near?'Nearly.':'Not smooth yet.',fix:good?'No real gap between the chords.':`Slowest change: ${zc(w.a)} to ${zc(w.b)}, ${w.s.toFixed(1)} s of gap.`,f,good,pair:!good&&zseq().length>2?[w.a,w.b]:null}}
+  speak(S.fr?'C’est bon.':'Done.');render()}
+
+/* --- Build --- */
+const ZF={m:{'0m':['8','5m','10','3','7m','7'],'3':['10','8','5m','0m','7m'],'5m':['0m','10','7','8','3'],'7m':['8','5m','0m','3'],'8':['3','10','0m','5m','7'],'10':['0m','3','8','5m'],'7':['0m','8']},
+ M:{'0':['7','9m','5','4m','2m','5m'],'2m':['7','5','9m','0'],'4m':['9m','5','0','2m'],'5':['0','7','2m','9m','5m'],'7':['9m','0','5','2m'],'9m':['5','0','7','4m','2m'],'5m':['0','7']}};
+function zgoes(){const h=zAll[zmine[0]],c=zAll[zmine[zmine.length-1]],T=ZF[h.mi?'m':'M'],q=T[mod(c.pc-h.pc,12)+(c.mi?'m':'')]||T[h.mi?'0m':'0'];
+  return q.map(x=>zId[mod(h.pc+parseInt(x),12)+(x.endsWith('m')?'m':'')]).filter(x=>x!==c.id)}
+function zwhy(a,b){const A=zAll[a],B=zAll[b],k=A.pcs.filter(p=>B.pcs.includes(p)).map(p=>zn(A.nm[A.pcs.indexOf(p)])),h=zAll[zmine[0]];
+  const s=k.length===2?`Gentle: ${k.join(' and ')} stay`:k.length===1?`Clear change: only ${k[0]} stays`:'Big step: every note moves';
+  return s+(b===h.id?'. Back home':h.mi&&!B.mi&&mod(B.pc-h.pc,12)===7?`. Pulls back to ${zc(h.id)}`:!h.mi&&B.mi&&mod(B.pc-h.pc,12)===5?'. Darker colour':'')}
+/* a slow broken chord, bass first */
+function zbars(ids,t0=0,rep=1){const V=zline(ids),o=[],B=2.4;for(let r=0;r<rep;r++)ids.forEach((id,i)=>{const t=t0+(r*ids.length+i)*B,v=V[i],s=B/6;o.push({n:zbass(id),t,d:B*.96,v:56,f:()=>zmark(i)});[v[0],v[1],v[2],v[1],v[0]].forEach((n,k)=>o.push({n,t:t+(k+1)*s,d:s*1.6,v:k===2?54:46}))});return o}
+const zmark=i=>document.querySelectorAll('[data-sl]').forEach(e=>e.classList.toggle('cur',+e.dataset.sl===i));
+const zheldRow=()=>zheld?`You played <b>${zlong(zheld)}</b>. ${zmine.length<4&&zheld!==zmine[zmine.length-1]?btn('zaddheld',zmine.length?'Add it':'Start with it','lnk'):''}`:'Play any chord on the piano and its name shows here.';
+
+/* --- screens --- */
+const zrooms=()=>`<div class="seg rooms" role="group" aria-label="Room"><button type="button" data-a="roomR" aria-pressed="${S.room!=='c'}">Two rhythms</button><button type="button" data-a="roomC" aria-pressed="${S.room==='c'}">Chords</button></div>`;
+const zshape=(ids)=>{const V=zline(ids);return`<div class="shapes">${ids.map((id,i)=>`<div><b>${zc(id)}</b><p>${V[i].map(n=>i&&V[i-1].includes(n)?`<u>${zn(zname(id,n))}</u>`:zn(zname(id,n))).join(' ')}</p>${S.zboth?`<span>Left: ${zn(zAll[id].rt)}</span>`:''}</div>`).join('')}</div>`};
+const ZV={
+home(){const kn=Object.keys(zAll).filter(zknown).length,lp=ZLOOPS.filter(l=>zl(l).st===4).length,cur=['find','change','build'].includes(S.zlast)?S.zlast:'find';
+  const T={find:['Find it','The app says a chord. You find it on the piano.',`${kn} of 24 quick`,kn/24],change:['Change without stopping','From one chord to the next, moving as few fingers as possible.',`${lp} of ${ZLOOPS.length} loops smooth`,lp/ZLOOPS.length],build:['What goes with what','Pick a chord, hear what can follow it, build your own loop of four.',`${ZD.my.length} ${ZD.my.length===1?'loop':'loops'} of your own`,Math.min(1,ZD.my.length/4)]};
+  const nx=cur==='find'?`“${ZSETS[zset].n}”: ${ZSETS[zset].c.filter(zknown).length} of ${ZSETS[zset].c.length} quick so far.`:cur==='change'?`${zloop.map(zc).join(', ')}.`:T.build[1];
+  return zrooms()+`<div class="cont"><div><small>${kn||ZD.my.length||Object.keys(ZD.f).length?'Continue where you left off':'Start here'}</small><h2 class="t">${T[cur][0]}</h2><p class="lead">${nx}</p></div>${btn('zgo',Object.keys(ZD.f).length||ZD.my.length?'Continue':'Start','btn pri big',` id="main" data-z="${cur}"`)}</div>
+  <div class="hmap z3">${Object.keys(T).map(k=>`<button type="button" class="tile${k===cur?' cur':''}" data-a="zgo" data-z="${k}"><b>${T[k][0]}</b><span>${T[k][1]}</span><span class="bar"><i style="width:${T[k][3]*100}%"></i></span><span>${T[k][2]}</span></button>`).join('')}</div>
+  <p class="desc">Practised today: ${DAY.d===today()?Math.round(DAY.s/60):0} min.</p>`},
+find(){const s=ZSETS[zset];return btn('zhome','← Chords','quiet')+`<h2 class="t">Find it</h2><p class="lead">The app says a chord, you hold it. Any place on the keyboard, any order of keys. New chords are shown first, slow ones come back more often.</p>
+  <div class="hmap z4">${ZSETS.map((x,i)=>{const k=x.c.filter(zknown).length;return`<button type="button" class="tile${i===zset?' cur':''}" data-zs="${i}"><b>${x.n}</b><span>${x.d}</span><span class="bar"><i style="width:${k/x.c.length*100}%"></i></span><span>${k} of ${x.c.length} quick</span></button>`}).join('')}</div>
+  <div class="chips">${s.c.map(id=>`<button type="button" class="c${zknown(id)?' zq':''}" data-zc="${id}" aria-label="Hear ${zlong(id)}">${zc(id)}</button>`).join('')}<span>Tap one to hear it and see its keys. ✓ = quick.</span></div>
+  <div class="act">${btn('zstart','Start','btn pri big',' id="main"')}</div>`},
+change(){const q=zseq(),my=ZD.my;return btn('zhome','← Chords','quiet')+`<h2 class="t">Change without stopping</h2><p class="lead">Hold each chord as long as you like and get the next one ready in your head. Only the gap while you move counts.</p>
+  <div class="chips">${ZLOOPS.concat(my).map(l=>`<button type="button" class="c" data-zl="${zkey(l)}" aria-pressed="${zkey(l)===zkey(zloop)}">${l.map(zc).join(' ')}${zl(l).st===4?' ✓':''}</button>`).join('')}</div>
+  <div class="chips"><div class="seg" role="group" aria-label="How many chords">${[2,3,4].map(n=>`<button type="button" data-zn="${n}" aria-pressed="${!zpair&&n===zn4}">${n===4?'All four':n+' chords'}</button>`).join('')}</div><div class="seg" role="group" aria-label="Hands"><button type="button" data-a="zone" aria-pressed="${!S.zboth}">Right hand</button><button type="button" data-a="zboth" aria-pressed="${!!S.zboth}">Add left hand</button></div>${zpair?`<span>Only ${zpair.map(zc).join(' and ')}.</span>`:''}</div>
+  ${zshape(q)}<p class="desc">Underlined: that key stays from the chord before.</p>
+  <div class="act">${btn('zstart','Start','btn pri big',' id="main"')}${btn('zhear','Hear it','btn big')}</div>`},
+build(){const n=zmine.length,full=n===4,g=n&&!full?zgoes():[];
+  return btn('zhome','← Chords','quiet')+`<h2 class="t">What goes with what</h2><div class="slots">${[0,1,2,3].map(i=>`<div data-sl="${i}"${i===n?' class="nxt"':''}>${zmine[i]?zc(zmine[i]):i===n?'?':''}</div>`).join('')}</div>
+  <p class="desc" id="zh">${zheldRow()}</p>
+  ${full?`<p class="lead">Your loop. It’s kept, and you’ll find it in “Change without stopping”.</p><div class="act">${btn('zmyplay','Play my loop','btn pri big',' id="main"')}${btn('ztoch','Learn to play it','btn big')}${btn('zundo','Change the last one','btn')}${btn('zclear','New loop','btn')}</div>`
+  :n?`<p class="lead">After ${zc(zmine[n-1])}, these work well. Listen, then pick with your ears.</p><div class="goes">${g.map(id=>`<div class="tile"><b>${zc(id)}</b><span>${zwhy(zmine[n-1],id)}</span><div class="acts">${btn('zhr','Hear','btn',` data-z="${id}" aria-label="Hear ${zlong(id)}"`)}${btn('zadd','Add','btn',` data-z="${id}" aria-label="Add ${zlong(id)}"`)}</div></div>`).join('')}</div><div class="act">${btn('zundo','Take back the last one','btn')}</div>`
+  :`<p class="lead">Which chord do you start on? It becomes home.</p><div class="chips">${ZSETS.flatMap(s=>s.c).filter((c,i,a)=>a.indexOf(c)===i).map(id=>`<button type="button" class="c" data-a="zadd" data-z="${id}">${zc(id)}</button>`).join('')}</div>${ZD.my.length?`<p class="desc">Your loops: ${ZD.my.map((l,i)=>btn('zopen',l.map(zc).join(' '),'lnk',` data-z="${i}"`)+btn('zdel','remove','quiet',` data-z="${i}" aria-label="Remove ${l.map(zlong).join(', ')}"`)).join(' &nbsp; ')}</p>`:''}`}`},
+play(){const top=l=>`<div class="ptop"><span>${l}</span><span>${btn('stop','Stop','btn')}</span></div>`;
+  if(Z.k==='f')return top(`${Z.i} of ${ZN}`)+`<div class="stage" style="min-height:44vh"><div class="huge">${zc(Z.c)}</div><div style="text-align:left"><p><b>${Z.help?zAll[Z.c].nm.map(zn).join('  '):zlong(Z.c)}</b></p><p class="s" id="zm">${Z.help?(Z.isnew?'New. Hold the lit keys together.':'Hold the lit keys together.'):'Hold it, anywhere on the keyboard.'}</p></div></div>`;
+  const id=zneed();
+  return top(`${Math.min(Z.log.length+1,Z.n)} of ${Z.n}`)+`<div class="stage" style="min-height:44vh">${Z.rh?`<div class="huge">${zc(Z.at)}</div><div class="nx">next<b>${Z.end?'✓':zc(id)}</b></div>`:`<div class="huge">${zc(id)}</div><div style="text-align:left"><p><b>${Z.to.map(n=>zn(zname(id,n))).join('  ')}</b></p>${Z.both?`<p>Left: ${zn(zAll[id].rt)}</p>`:''}<p class="s">Hold it to begin.</p></div>`}</div>`},
+res(){const r=zr,again=c=>btn('zstart','Again',c+' big',c.includes('pri')?' id="main"':'');let a;
+  if(zp==='find')a=r.all&&zset<ZSETS.length-1?btn('znset','Next set: '+ZSETS[zset+1].n,'btn pri big',' id="main"')+again('btn'):again('btn pri');
+  else if(r.pair)a=btn('zpr',`Only ${r.pair.map(zc).join(' and ')}`,'btn pri big',' id="main"')+again('btn');
+  else if(r.good&&zpair)a=btn('zwhole',zn4===4?'Back to all four':`Back to ${zn4} chords`,'btn pri big',' id="main"')+again('btn');
+  else if(r.good&&zn4<4)a=btn('zmore','Add '+zc(zloop[zn4]),'btn pri big',' id="main"')+again('btn');
+  else if(r.good&&!S.zboth)a=btn('zlh','Now add the left hand','btn pri big',' id="main"')+again('btn');
+  else a=again('btn pri');
+  return`<div class="resu"><div class="huge">${r.head}</div><p class="fix">${r.fix}</p>${r.f[0]&&!r.good&&!r.f[0].endsWith('gap.')?`<p class="sp">${r.f[0]}</p>`:''}<div class="act">${a}${btn('zback','Back','btn big')}</div></div><details><summary>All details</summary><ul>${r.f.map(x=>`<li>${x}</li>`).join('')}</ul>${last?btn('midi','Save this round (MIDI)'):''}</details>`}};
+const zview=()=>Z?'play':zr?'res':zp;
+function zwant(){let a=[];if(Z)a=Z.k==='f'?(Z.help&&!Z.due?zroot(Z.c):[]):Z.end?[]:[...Z.to,...(Z.both?[zbass(zneed())]:[])];else if(!zr&&zp==='change'){const id=zseq()[0];a=[...zroot(id),...(S.zboth?[zbass(id)]:[])]}
+  for(const n in kels)keyEl(n,'want',a.includes(+n))}
+const zgoto=p=>{halt();zr=null;zp=p;if(p!=='home'){S.zlast=p;save()}render();window.scrollTo(0,0)};
+const zput=id=>{zhush();audio();if(zmine.length>=4)return;zmine.push(id);zheld=null;if(zmine.length===4&&!ZLOOPS.concat(ZD.my).some(l=>zkey(l)===zkey(zmine))){ZD.my.push([...zmine]);if(ZD.my.length>12)ZD.my.shift();zsave()}
+  render();if(zmine.length===4)zplay(zbars(zmine,.1));else zplay(zbars([id],.1))};
+const zuse=l=>{halt();zr=null;zloop=l;S.zloop=l;save();zstage();render()};
+const zundo=()=>{zhush();if(zmine.length===4){const i=ZD.my.findIndex(l=>zkey(l)===zkey(zmine));if(i>=0){ZD.my.splice(i,1);zsave()}}zmine.pop();render()};
 
 
 /* ===== controls ===== */
@@ -603,12 +789,24 @@ const openEx=(ex,w)=>{halt();home=false;S.ex=ex;S.sel=null;setStep(w||todo(ex));
 const quit=()=>{const r=res;keepLast(P&&P.on!==false||P&&P.mode!=='B'?P:null);stop();if(r&&!isPlay())res=r;else{res=null;curBar=0}render()};
 const ACT={cont(){openEx(S.ex)},home(){halt();home=true;render();window.scrollTo(0,0)},go,again:go,hear(){start('H')},stop(){halt();render()},back(){halt();render()},
  dn(){nud(-2)},up(){nud(2)},all(){pickChords(null)},midi(){saveMidi()},
+ roomR(){halt();S.room='r';save();home=true;render()},roomC(){halt();home=true;S.room='c';save();zr=null;zp='home';render()},
+ zhome(){zgoto('home')},zgo(b){zgoto(b.dataset.z)},zstart,zback(){halt();zr=null;render()},
+ zone(){halt();S.zboth=false;save();render()},zboth(){halt();S.zboth=true;save();render()},
+ zhear(){zhush();audio();zplay(zbars(zseq(),.1))},
+ znset(){zset++;S.zset=zset;save();zr=null;render()},zpr(){zpair=zr.pair;zstart()},zwhole(){zpair=null;zstart()},zmore(){zn4++;zstart()},zlh(){S.zboth=true;save();zn4=2;zr=null;render()},
+ zadd(b){zput(b.dataset.z)},zaddheld(){if(zheld)zput(zheld)},zundo,zclear(){zhush();zmine=[];render()},
+ zhr(b){zhush();audio();const V=zmine.concat(b.dataset.z).slice(-2);zplay(zbars(V,.1))},zmyplay(){zhush();audio();zplay(zbars(zmine,.1,2))},
+ ztoch(){const l=[...zmine];zuse(l);zgoto('change')},zopen(b){zmine=[...ZD.my[+b.dataset.z]];render()},
+ zdel(b){if(b.dataset.sure){ZD.my.splice(+b.dataset.z,1);zsave();render()}else{b.dataset.sure=1;b.textContent='sure?'}},
  next(){const W=ways(S.ex),w=W[W.indexOf(step)+1];halt();setStep(w);render()},
  nextex(){openEx(EX[EX.indexOf(S.ex)+1])},
  pair(){const p=res.pair;pickChords(p)},
  add(){const q=picks(),c=[0,1,2,3].find(c=>c>Math.max(...q))??[0,1,2,3].find(c=>!q.includes(c));pickChords([...q,c])}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(e.detail)b.blur();const d=b.dataset;
-  if(d.a)ACT[d.a]();else if(d.ex)openEx(d.ex);else if(d.w){halt();setStep(d.w);render()}
+  if(d.a)ACT[d.a](b);else if(d.zs){halt();zset=+d.zs;S.zset=zset;save();render()}
+  else if(d.zc){zhush();audio();speak(zsay(d.zc));for(const n in kels)keyEl(n,'want',zroot(d.zc).includes(+n));zchime(zroot(d.zc),.9)}
+  else if(d.zl)zuse(ZLOOPS.concat(ZD.my).find(l=>zkey(l)===d.zl));else if(d.zn){halt();zpair=null;zn4=+d.zn;render()}
+  else if(d.ex)openEx(d.ex);else if(d.w){halt();setStep(d.w);render()}
   else if(d.ch){const i=+d.ch,a=picks();pickChords(a.length===4?[i]:a.includes(i)?a.filter(x=>x!==i):[...a,i])}});
 document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat||$('set').open||/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName))return;e.preventDefault();if(isPlay()){halt();render()}else if(P||wait)quit();else $('main')?.click()});
 document.addEventListener('pointerdown',()=>{audio();const h=$('help');if(h.dataset.k==='click'){h.hidden=true;h.dataset.k=''}});
@@ -626,7 +824,7 @@ addEventListener('resize',drawDia);
 if(!RH[S.ex.slice(0,2)]||!STEPS[S.ex[2]])S.ex='23a';
 buildKb();render();fillPorts();setMidi('idle');
 if(navigator.requestMIDIAccess&&!framed)connect();
-window.__pr={get Q(){return Q},need:()=>need(),noteOn,noteOff,BARS,get PG(){return PG},get P(){return P},get res(){return res},get ac(){return ac},get wait(){return wait}};
+window.__pr={get Z(){return Z},get zr(){return zr},get ZD(){return ZD},zneed:()=>zneed(),znear,zAll,zline,zmove,zwhat,get Q(){return Q},need:()=>need(),noteOn,noteOff,BARS,get PG(){return PG},get P(){return P},get res(){return res},get ac(){return ac},get wait(){return wait}};
 })();
 </script>
 </body>
